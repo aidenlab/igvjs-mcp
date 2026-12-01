@@ -309,6 +309,12 @@ else
   say "Generating 32 random bytes and storing them; nobody needs to see the value."
   openssl rand -hex 32 | worker_wrangler secret put SESSION_HMAC_SECRET
 fi
+if secret_is_set ENCODE_API_KEY; then
+  note "ENCODE_API_KEY is set: ENCODE is searched in its clone first."
+else
+  note "ENCODE_API_KEY is not set, so the ENCODE clone is off: ENCODE is searched in its igv-data tables"
+  note "and there is no query_encode. It is never generated: put the clone's key with 'wrangler secret put ENCODE_API_KEY'."
+fi
 pause
 
 # ──────────────────────────────────────────────────────────────────────────

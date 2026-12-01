@@ -33,11 +33,17 @@ VIEWER_ORIGINS = [
   "http://127.0.0.1:5173",
   "http://localhost:4173",
 ]
+# The ENCODE clone: a private copy of the ENCODE portal's metadata that gives each
+# file's direct S3 link (ADR 0007). It is asked only where ENCODE_API_KEY is set.
+ENCODE_API_URL = "https://encode-api.3dg.io"
 
 # Secrets (`wrangler secret put <NAME> --env <env>`, see scripts/deploy-wizard.sh;
 # for `wrangler dev`, in .dev.vars, see .dev.vars.example):
 # SESSION_HMAC_SECRET  - HMAC key deriving Room ids from x-openai-session (ChatGPT);
 #                        unset → those requests fail. There is no fallback key.
+# ENCODE_API_KEY       - the key the ENCODE clone at ENCODE_API_URL is asked under;
+#                        unset → the clone is off: ENCODE is searched in its igv-data
+#                        tables alone, and there is no query_encode tool.
 
 # ── Development deployment: "igv dev" ────────────────────────────────────────
 # Each deployment is named igv-mcp[-dev] for the Worker and igv-viewer[-dev]
@@ -71,6 +77,7 @@ VIEWER_URL = "https://igv-viewer-dev.pages.dev/"
 VIEWER_ORIGINS = [
   "https://igv-viewer-dev.pages.dev",
 ]
+ENCODE_API_URL = "https://encode-api.3dg.io"
 
 # ── Production deployment: "igv prod" ────────────────────────────────────────
 # Released only from a pushed prod-YYYY-MM-DD[.N] tag by scripts/deploy-prod.sh:
@@ -98,3 +105,4 @@ VIEWER_URL = "https://igv-viewer.pages.dev/"
 VIEWER_ORIGINS = [
   "https://igv-viewer.pages.dev",
 ]
+ENCODE_API_URL = "https://encode-api.3dg.io"

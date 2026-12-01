@@ -83,6 +83,18 @@ ensure_secret() {
   fi
 }
 
+# Says whether ENCODE_API_KEY is set, and never sets it or fails: the key is the ENCODE
+# clone's to give, and without it the Worker only leaves the clone alone (ADR 0007).
+note_encode_key() {
+  local out
+  out="$(wrangler secret list --env "$WRANGLER_ENV" --format json 2>/dev/null)" || true
+  if [[ "$out" == *'"ENCODE_API_KEY"'* ]]; then
+    echo "ENCODE_API_KEY is set: ENCODE is searched in its clone first"
+  else
+    echo "note: ENCODE_API_KEY is not set, so the ENCODE clone is off: ENCODE is searched in its igv-data tables and there is no query_encode. To turn it on: (cd server && npx wrangler secret put ENCODE_API_KEY --env $WRANGLER_ENV)"
+  fi
+}
+
 # Matches the whole name: igv-viewer must not be taken for igv-viewer-dev.
 ensure_pages_project() {
   local out

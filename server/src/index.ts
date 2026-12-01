@@ -12,6 +12,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { catalogueSource } from './catalogues.ts'
+import { encodeClone } from './encodeClone.ts'
 import { genomeListSource } from './genomes.ts'
 import { deriveRoomId, isRoomId, mintRoomId } from './roomId.ts'
 import { registerTools, SERVER_INSTRUCTIONS } from './tools.ts'
@@ -135,6 +136,8 @@ async function handleMcpRequest(request: Request, env: Env): Promise<Response> {
       readSummary: (readRoomId) => env.ROOM.get(env.ROOM.idFromName(readRoomId)).lastSummary(),
       listGenomes,
       listCatalogueTables,
+      // No key, no clone: ENCODE is searched in its tables and links go to the Viewer as given.
+      encodeClone: env.ENCODE_API_URL && env.ENCODE_API_KEY ? encodeClone(env.ENCODE_API_URL, env.ENCODE_API_KEY) : null,
     })
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,

@@ -1,3 +1,5 @@
+import type { CloneFile, EncodeClone } from './encodeClone.ts'
+
 /** The Catalogues the model searches: the tables of tracks igv-webapp offers from each provider. */
 export type CatalogueName = 'ENCODE' | '4DN'
 
@@ -201,6 +203,101 @@ const TABLES_URL = 'https://raw.githubusercontent.com/igvteam/igv-data/refs/head
 /** The genomes ENCODE and 4DN name differently from the igv.org genome list, by their id on that list. Any other genome goes by its id. */
 const ENCODE_GENOMES: Record<string, string> = { hg38: 'GRCh38', hg38_1kg: 'GRCh38', mm39: 'GRCm39' }
 const FOUR_DN_GENOMES: Record<string, string> = { hg38: 'GRCh38', hg38_1kg: 'GRCh38', mm10: 'GRCm38', danRer11: 'GRCz11' }
+
+/** The formats of the files the ENCODE tables offer as tracks. Tables of numbers (tsv) and contact matrices (hic) are not among them, as they are not in a search of the tables. */
+const ENCODE_TRACK_FORMATS = ['bigWig', 'bigBed', 'bedpe', 'vcf']
+
+/** The fields of a File the clone is asked for: those a `CatalogueRow` is made of. */
+const CLONE_FIELDS = [
+  'accession',
+  'biosample_term_name',
+  'assay_title',
+  'target_label',
+  'output_type',
+  'file_format',
+  'lab',
+  'dataset_accession',
+  'biological_replicates',
+  'technical_replicates',
+  'href',
+  's3_url',
+]
+
+/** The clone's two assays that the ENCODE tables, and so the model, call "ChIP-seq". */
+const CLONE_CHIP_SEQ = ['TF ChIP-seq', 'Histone ChIP-seq']
+
+/** A File of the clone as the row the model is given, with the fields of a row of the ENCODE tables. `undefined` for a file with no address. */
+function rowOfCloneFile(file: CloneFile): CatalogueRow | undefined {
+  const text = (field: string) => [file[field] ?? ''].flat().join(',').trim()
+  // The direct S3 link; a file the snapshot has none for goes by the portal's link, as a row of the tables does.
+  const url = text('s3_url') || (text('href') && ENCODE_ORIGIN + text('href'))
+  if (!url) return undefined
+  const fields: Record<string, string> = {
+    biosample: text('biosample_term_name'),
+    assay: text('assay_title'),
+    target: text('target_label'),
+    outputType: text('output_type'),
+    format: text('file_format'),
+    // The clone names a lab by its path, "/labs/bradley-bernstein/".
+    lab: text('lab').replace(/^\/labs\/|\/$/g, ''),
+    accession: text('accession'),
+    experiment: text('dataset_accession'),
+    bioRep: text('biological_replicates'),
+    techRep: text('technical_replicates'),
+  }
+  const { biosample, assay, target } = fields
+  // Named as a row of the tables is: a ChIP-seq track by its biosample and target alone.
+  const name = [biosample, target, /chip-seq$/i.test(assay) ? '' : assay].filter(Boolean).join(' ')
+  const row: CatalogueRow = { catalogue: 'ENCODE', name, url, accession: fields.accession }
+  for (const [field, value] of Object.entries(fields)) if (value) row[field] = value
+  return row
+}
+
+/**
+ * Searches the ENCODE clone for the track files of `genome` that match
+ * `query`, as `searchCatalogues` searches the ENCODE tables (ADR 0007).
+ * `undefined` when the clone is unavailable or finds nothing: the tables are
+ * then searched as before.
+ *
+ * The clone matches a filter against a field's whole value, ignoring case and
+ * punctuation, where the tables are matched word by word. The one value known
+ * to differ is the assay "ChIP-seq", the tables' term and the one the tool's
+ * description gives the model: the clone has "TF ChIP-seq" and "Histone
+ * ChIP-seq", so it is asked for both, the values of one parameter being ORed.
+ * Any other assay is sent as given, and one the clone does not call by that
+ * name finds nothing there and is answered from the tables. Free text is sent
+ * whole as `searchTerm`, which the clone looks for as one run of characters.
+ */
+export async function searchEncodeClone(clone: EncodeClone, genome: string, query: CatalogueQuery): Promise<{ total: number; rows: CatalogueRow[] } | undefined> {
+  const given = (value: string | undefined) => (value === undefined || value.trim() === '' ? [] : [value.trim()])
+  const assays = given(query.assay).flatMap((assay) => (fold(assay) === 'chipseq' ? CLONE_CHIP_SEQ : [assay]))
+  const params: Array<[string, string]> = [
+    ['type', 'File'],
+    ['assembly', ENCODE_GENOMES[genome] ?? genome],
+    ...ENCODE_TRACK_FORMATS.map((format): [string, string] => ['file_format', format]),
+    ...given(query.biosample).map((value): [string, string] => ['biosample_term_name', value]),
+    ...assays.map((value): [string, string] => ['assay_title', value]),
+    ...given(query.target).map((value): [string, string] => ['target_label', value]),
+    ...given(query.outputType).map((value): [string, string] => ['output_type', value]),
+    ...given(query.text).map((value): [string, string] => ['searchTerm', value]),
+    ...CLONE_FIELDS.map((field): [string, string] => ['field', field]),
+    ['limit', String(MAX_ROWS)],
+  ]
+  const found = await clone.search(params)
+  if (!found.ok) return undefined
+  const rows = found.files.map(rowOfCloneFile).filter((row) => row !== undefined)
+  if (rows.length === 0) return undefined
+  return { total: Math.max(found.total, rows.length), rows: rows.slice(0, MAX_ROWS) }
+}
+
+/** `matches`, found in the tables of the other Catalogues, with ENCODE's rows from the clone ahead of them, as ENCODE's tables come first. */
+export function withEncodeMatches(matches: CatalogueMatches, encode: { total: number; rows: CatalogueRow[] }): CatalogueMatches {
+  return {
+    total: matches.total + encode.total,
+    totals: { ...matches.totals, ENCODE: encode.total },
+    rows: [...encode.rows, ...matches.rows].slice(0, MAX_ROWS),
+  }
+}
 
 /**
  * The tables searched for `genome`, in the order their rows are given: ENCODE's

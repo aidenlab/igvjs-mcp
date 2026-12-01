@@ -60,6 +60,7 @@ echo "releasing $VERSION"
 
 deploy_worker "$VERSION" --message "$TAG"
 ensure_secret
+note_encode_key
 check_worker_version "$VERSION"
 check_worker_tools
 ensure_pages_project

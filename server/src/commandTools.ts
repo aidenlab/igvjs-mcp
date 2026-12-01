@@ -13,6 +13,8 @@ export interface CommandTool {
   commandType: CommandType
   /** The argument that names a genome, if there is one. The command is sent only for a genome on the igv.org list, and carries the list's spelling of its id. */
   genomeArgument?: string
+  /** The argument that holds tracks, each with a `url`, if there is one. An ENCODE portal link among them is sent as the file's direct S3 link, which the ENCODE clone gives (ADR 0007). */
+  encodeLinksArgument?: string
 }
 
 const REPLY = 'The reply is the resulting Session summary: genome, loci, and tracks in display order.'
@@ -87,6 +89,7 @@ export const COMMAND_TOOLS: CommandTool[] = [
         .describe('The tracks to load, in the order they are to be shown, top to bottom'),
     },
     commandType: 'load_tracks',
+    encodeLinksArgument: 'tracks',
   },
   {
     name: 'remove_track',

@@ -77,5 +77,5 @@ A link that opens the current Session in igv-webapp for someone else, with no Ro
 _Avoid_: Join link, share link
 
 **Catalogue**:
-The published table of tracks available from a data provider such as ENCODE or 4DN, which the model searches to turn a loose request into specific tracks.
+The tracks available from a data provider such as ENCODE or 4DN, which the model searches to turn a loose request into specific tracks. It is read from the provider's published table; ENCODE's is read first from a clone of the ENCODE portal's metadata, where the server has one (ADR 0007).
 _Avoid_: Registry, data source, datasource
