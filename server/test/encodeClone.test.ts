@@ -353,7 +353,7 @@ describe('query_encode', () => {
     const result = await keyedCall('query_encode', what === 'a query' ? { query: 'SELECT 1 LIMIT 1' } : {})
 
     expect(result.isError).toBe(true)
-    expect(result.content[0].text).toBe('Error: the ENCODE clone could not be reached. Try again.')
+    expect(result.content[0].text).toBe('Error: the ENCODE query service could not be reached. Try again.')
   })
 
   it('takes the room the model passes on every call, and ignores it', async () => {
@@ -370,8 +370,9 @@ describe('query_encode', () => {
 
     expect(withoutKey.map(({ name }) => name)).not.toContain('query_encode')
     expect(withKey.slice(0, -1)).toEqual(toolsFixture)
-    expect(withKey.at(-1)).toMatchObject({ name: 'query_encode', title: 'Query the ENCODE clone with SQL' })
-    expect(withKey.at(-1)!.description).toContain('pass its s3_url to load_tracks')
+    expect(withKey.at(-1)).toMatchObject({ name: 'query_encode', title: 'Query ENCODE with SQL' })
+    expect(withKey.at(-1)!.description).toContain('pass it to load_tracks')
+    expect(withKey.at(-1)!.description).not.toMatch(/clone|snapshot|blocked|redirect/i)
     expect(Object.keys((withKey.at(-1)!.inputSchema as { properties: object }).properties)).toEqual(['query', 'params', 'room'])
   })
 })

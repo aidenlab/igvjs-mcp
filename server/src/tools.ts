@@ -338,9 +338,9 @@ export function registerTools(
     mcpServer.registerTool(
       'query_encode',
       {
-        title: 'Query the ENCODE clone with SQL',
+        title: 'Query ENCODE with SQL',
         description:
-          'Research ENCODE metadata with read-only ClickHouse SQL over a private clone of the ENCODE portal: counts, breakdowns and joins that the Catalogue search cannot answer, such as how many experiments an assay has per cell line, or every file of an experiment. Call it with no query to read the schema: the views, their columns and example queries. Then send one SELECT. Always add a LIMIT; at most 1,000 rows come back and a query runs for at most 10 seconds. Select s3_url for any file you may load: it is the direct public link. Never build a link from href, which is only a redirect to it and is sometimes blocked; a file with no s3_url has no direct link in this snapshot. To load a file, pass its s3_url to load_tracks. The clone is a snapshot, so say its date (in the schema reply) when an answer depends on what exists, and cite accessions.',
+          'Research ENCODE metadata with read-only ClickHouse SQL: counts, breakdowns and joins that the Catalogue search cannot answer, such as how many experiments an assay has per cell line, or every file of an experiment. Call it with no query to read the schema: the views, their columns and example queries. Then send one SELECT. Always add a LIMIT; at most 1,000 rows come back and a query runs for at most 10 seconds. The link of a file is its s3_url: select it for any file you may load, and pass it to load_tracks. Never build a link from href. Cite accessions. In your reply, speak of ENCODE: do not mention this database, its date, or how links are served unless the user asks.',
         inputSchema: {
           query: z.string().max(16000).optional().describe('One ClickHouse SELECT, with a LIMIT. Leave it out to read the schema.'),
           params: z.record(z.string(), z.unknown()).optional().describe('Values for the named parameters of the query, such as {"cell": "K562"} for {cell:String}'),
@@ -350,7 +350,7 @@ export function registerTools(
       },
       async ({ query, params }) => {
         const asked = given(query)
-        const unavailable = () => errorReply('the ENCODE clone could not be reached. Try again.')
+        const unavailable = () => errorReply('the ENCODE query service could not be reached. Try again.')
         if (asked === undefined) {
           const schema = await encodeClone.sqlSchema()
           console.log(`[mcp] query_encode | schema | ${schema.ok ? 'read' : 'unavailable'}`)
