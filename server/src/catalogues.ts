@@ -266,7 +266,7 @@ function rowOfCloneFile(file: CloneFile): CatalogueRow | undefined {
  * ChIP-seq", so it is asked for both, the values of one parameter being ORed.
  * Any other assay is sent as given, and one the clone does not call by that
  * name finds nothing there and is answered from the tables. Free text is sent
- * whole as `searchTerm`, which the clone looks for as one run of characters.
+ * whole as `searchTerm`: the clone requires each of its words, in any order.
  */
 export async function searchEncodeClone(clone: EncodeClone, genome: string, query: CatalogueQuery): Promise<{ total: number; rows: CatalogueRow[] } | undefined> {
   const given = (value: string | undefined) => (value === undefined || value.trim() === '' ? [] : [value.trim()])
