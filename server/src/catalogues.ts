@@ -216,6 +216,7 @@ const CLONE_FIELDS = [
   'output_type',
   'file_format',
   'lab',
+  'lab_title',
   'dataset_accession',
   'biological_replicates',
   'technical_replicates',
@@ -238,8 +239,8 @@ function rowOfCloneFile(file: CloneFile): CatalogueRow | undefined {
     target: text('target_label'),
     outputType: text('output_type'),
     format: text('file_format'),
-    // The clone names a lab by its path, "/labs/bradley-bernstein/".
-    lab: text('lab').replace(/^\/labs\/|\/$/g, ''),
+    // The lab's title; a snapshot published before titles were has only its path, "/labs/bradley-bernstein/".
+    lab: text('lab_title') || text('lab').replace(/^\/labs\/|\/$/g, ''),
     accession: text('accession'),
     experiment: text('dataset_accession'),
     bioRep: text('biological_replicates'),

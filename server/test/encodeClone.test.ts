@@ -72,6 +72,7 @@ function cloneFile(accession: string, fields: Record<string, unknown> = {}) {
     biosample_term_name: 'K562',
     target_label: 'CTCF',
     lab: '/labs/bradley-bernstein/',
+    lab_title: 'Bradley Bernstein, Broad',
     dataset: '/experiments/ENCSR000AKO/',
     dataset_accession: 'ENCSR000AKO',
     biological_replicates: [1, 2],
@@ -128,7 +129,7 @@ describe('search_catalogues on a Worker with the ENCODE clone', () => {
         target: 'CTCF',
         outputType: 'fold change over control',
         format: 'bigWig',
-        lab: 'bradley-bernstein',
+        lab: 'Bradley Bernstein, Broad',
         experiment: 'ENCSR000AKO',
         bioRep: '1,2',
         techRep: '1_1,2_1',
@@ -167,7 +168,7 @@ describe('search_catalogues on a Worker with the ENCODE clone', () => {
   })
 
   it('sends an assay other than "ChIP-seq" as given, and leaves out what the search leaves out', async () => {
-    clone = found([cloneFile('ENCFF111AAA', { assay_title: 'DNase-seq', target_label: undefined })])
+    clone = found([cloneFile('ENCFF111AAA', { assay_title: 'DNase-seq', target_label: undefined, lab_title: undefined })])
 
     const result = await keyedCall('search_catalogues', { genome: 'hg38', assay: 'DNase-seq' })
 
@@ -175,6 +176,7 @@ describe('search_catalogues on a Worker with the ENCODE clone', () => {
     expect(searchParams.getAll('assay_title')).toEqual(['DNase-seq'])
     for (const left of ['biosample_term_name', 'target_label', 'output_type', 'searchTerm']) expect(searchParams.has(left)).toBe(false)
     expect(tracksIn(result)[0].name).toBe('K562 DNase-seq') // an assay that is not ChIP-seq is part of the name
+    expect(tracksIn(result)[0].lab).toBe('bradley-bernstein') // a snapshot with no lab titles names the lab by its path
   })
 
   it("counts ENCODE by the clone's total, and still searches 4DN in its table", async () => {
