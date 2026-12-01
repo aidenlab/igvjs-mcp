@@ -210,10 +210,10 @@ function savedTracks(browser: GenomeBrowser): BrowserTrack[] {
  */
 async function loadTracks(browser: GenomeBrowser, tracks: TrackToLoad[]): Promise<void> {
   const errors: string[] = []
-  for (const { url, name } of tracks) {
+  for (const { url, name, graphType } of tracks) {
     try {
       // An empty name is a name left out: igv.js then gives its default.
-      await browser.loadTrack({ url, ...(name ? { name } : {}) })
+      await browser.loadTrack({ url, ...(name ? { name } : {}), ...(graphType ? { graphType } : {}) })
     } catch (raised) {
       errors.push(raised instanceof Error ? raised.message : String(raised))
     }

@@ -51,6 +51,16 @@ describe('loading tracks, round trip', () => {
     expect((await callTool(room, 'read_session_summary')).summary.tracks).toEqual([SEQUENCE, PHASTCONS, PHYLOP, REFSEQ])
   })
 
+  it('load_tracks with a graphType draws the track that way from the start: igv.js takes it with the track', async () => {
+    const room = await roomWithViewer()
+
+    const reply = await callTool(room, 'load_tracks', { tracks: [{ url: PHYLOP_URL, name: 'Conservation', graphType: 'dynseq' }, { url: PHASTCONS_URL }] })
+
+    expect(reply.isError).toBe(false)
+    expect(reply.summary.tracks[1]).toMatchObject({ ...PHYLOP, options: { graphType: 'dynseq' } })
+    expect(reply.summary.tracks[2]).toEqual(PHASTCONS)
+  })
+
   it('a track found by search_catalogues in the 4DN Catalogue loads from its url, under its name', async () => {
     const room = await roomWithViewer()
     const found = await toolReply(room, 'search_catalogues', { text: 'HUVEC', outputType: 'compartments' })

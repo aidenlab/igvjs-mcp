@@ -4,6 +4,8 @@
  * Worker asks it server to server, under a key.
  */
 
+import { graphTypeOf } from './catalogues.ts'
+
 /** One File row of a clone search. Any field may be missing, and a field may hold one value or several. */
 export type CloneFile = Record<string, string | number | Array<string | number> | undefined>
 
@@ -14,8 +16,13 @@ export interface CloneUnavailable {
 }
 
 export type CloneSearchResult = { ok: true; files: CloneFile[]; total: number } | CloneUnavailable
-/** `s3Urls` holds the S3 link of each ref that has one, by the ref as it was sent. */
-export type CloneResolveResult = { ok: true; s3Urls: Map<string, string> } | CloneUnavailable
+/** `files` holds each ref the clone has an S3 link for, by the ref as it was sent. */
+/** What the clone knows of a file it was asked for: its direct S3 link and, from a clone that gives it, its output type. */
+export interface ResolvedFile {
+  s3Url: string
+  outputType?: string
+}
+export type CloneResolveResult = { ok: true; files: Map<string, ResolvedFile> } | CloneUnavailable
 /** `detail` is the clone's own account of a query it refused, such as ClickHouse's message for a bad one. */
 export type CloneSqlResult = { ok: true; result: unknown } | { ok: false; unavailable?: false; detail: string } | CloneUnavailable
 export type CloneSchemaResult = { ok: true; schema: unknown } | CloneUnavailable
@@ -90,7 +97,7 @@ export function encodeClone(baseUrl: string, key: string, fetcher: typeof fetch 
     },
 
     async resolveS3(refs) {
-      const s3Urls = new Map<string, string>()
+      const files = new Map<string, ResolvedFile>()
       const distinct = [...new Set(refs)]
       for (let start = 0; start < distinct.length; start += MAX_REFS) {
         const batch = distinct.slice(start, start + MAX_REFS)
@@ -102,11 +109,11 @@ export function encodeClone(baseUrl: string, key: string, fetcher: typeof fetch 
         // One ref is answered for itself, several as a list in the order sent.
         const results: unknown[] = Array.isArray(body.results) ? body.results : [{ ...body, ref: batch[0] }]
         for (const result of results) {
-          const { ref, s3_url } = (result ?? {}) as { ref?: unknown; s3_url?: unknown }
-          if (typeof ref === 'string' && isLink(s3_url)) s3Urls.set(ref, s3_url)
+          const { ref, s3_url, output_type } = (result ?? {}) as { ref?: unknown; s3_url?: unknown; output_type?: unknown }
+          if (typeof ref === 'string' && isLink(s3_url)) files.set(ref, { s3Url: s3_url, ...(typeof output_type === 'string' ? { outputType: output_type } : {}) })
         }
       }
-      return { ok: true, s3Urls }
+      return { ok: true, files }
     },
 
     async sql(query, params) {
@@ -148,15 +155,42 @@ function isEncodeFileLink(url: string): boolean {
   }
 }
 
+/** ENCODE's public bucket, whose links the clone gives: a file there is named by its accession. */
+const ENCODE_BUCKET_HOST = 'encode-public.s3.amazonaws.com'
+
 /**
- * `tracks` with each ENCODE portal link replaced by the file's direct S3 link,
- * asked of the clone in one request. A link the clone has no S3 link for, and
- * every link when the clone is unavailable, is left as it was.
+ * What to ask the clone of a track's file by: the link itself for a portal
+ * link, the accession for a bigWig already in ENCODE's bucket, which is asked
+ * only for its output type. `undefined` for any other URL.
  */
-export async function withS3Links<Track extends { url: string }>(tracks: Track[], clone: EncodeClone): Promise<Track[]> {
-  const refs = tracks.map(({ url }) => url).filter(isEncodeFileLink)
-  if (refs.length === 0) return tracks
-  const resolved = await clone.resolveS3(refs)
+function refOf(url: string): string | undefined {
+  if (isEncodeFileLink(url)) return url
+  try {
+    const { hostname, pathname } = new URL(url)
+    return hostname === ENCODE_BUCKET_HOST ? /\/(ENCFF[A-Z0-9]{6})\.bigWig$/.exec(pathname)?.[1] : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * `tracks` as the Viewer is to load them, asked of the clone in one request:
+ * each ENCODE portal link replaced by the file's direct S3 link, and each
+ * ENCODE file whose output type calls for a graph type given it, unless the
+ * track came with one. A file the clone does not know, and every track when
+ * the clone is unavailable, is left as it was.
+ */
+export async function withS3Links<Track extends { url: string; graphType?: string }>(tracks: Track[], clone: EncodeClone): Promise<Track[]> {
+  const refs = tracks.map(({ url }) => refOf(url))
+  const asked = refs.filter((ref) => ref !== undefined)
+  if (asked.length === 0) return tracks
+  const resolved = await clone.resolveS3(asked)
   if (!resolved.ok) return tracks
-  return tracks.map((track) => ({ ...track, url: resolved.s3Urls.get(track.url) ?? track.url }))
+  return tracks.map((track, index) => {
+    const file = resolved.files.get(refs[index] ?? '')
+    if (!file) return track
+    const graphType = track.graphType ?? graphTypeOf(file.outputType)
+    // A link already in the bucket is kept as given: the clone was asked about the file, not for another link.
+    return { ...track, url: isEncodeFileLink(track.url) ? file.s3Url : track.url, ...(graphType ? { graphType } : {}) }
+  })
 }

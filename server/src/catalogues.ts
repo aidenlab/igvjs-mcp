@@ -23,6 +23,21 @@ export interface CatalogueRow {
   [column: string]: string
 }
 
+/** The output types whose values are per-base scores, read best as igv.js's dynseq: the bases of the sequence at the height of the values. */
+const DYNSEQ_OUTPUT_TYPES = ['counts sequence contribution scores', 'profile sequence contribution scores']
+
+/** How igv.js best draws a signal file of this output type from the start; `undefined` for its default. */
+export function graphTypeOf(outputType: string | undefined): 'dynseq' | undefined {
+  return outputType !== undefined && DYNSEQ_OUTPUT_TYPES.includes(outputType.trim().toLowerCase()) ? 'dynseq' : undefined
+}
+
+/** `row` with the graph type its output type calls for, which the model passes on to load_tracks. */
+function withGraphType(row: CatalogueRow): CatalogueRow {
+  const graphType = graphTypeOf(row.outputType)
+  if (graphType) row.graphType = graphType
+  return row
+}
+
 /**
  * One table of a Catalogue. Its rows are kept as the lines of the file and
  * split into columns only when a search reads them: the ENCODE tables for one
@@ -137,7 +152,7 @@ function rowOf(table: CatalogueTable, line: string): CatalogueRow {
   for (const [field, column] of Object.entries(layout.fields)) fields[field] = cell(column)
   const row: CatalogueRow = { catalogue: table.catalogue, name: layout.name(fields, cell), url: layout.url(fields, cell), accession: fields.accession }
   for (const [field, value] of Object.entries(fields)) if (value) row[field] = value
-  return row
+  return withGraphType(row)
 }
 
 /** How many rows a search gives in full. A model can load from these, and narrows the search when the count shows there are more. */
@@ -251,7 +266,7 @@ function rowOfCloneFile(file: CloneFile): CatalogueRow | undefined {
   const name = [biosample, target, /chip-seq$/i.test(assay) ? '' : assay].filter(Boolean).join(' ')
   const row: CatalogueRow = { catalogue: 'ENCODE', name, url, accession: fields.accession }
   for (const [field, value] of Object.entries(fields)) if (value) row[field] = value
-  return row
+  return withGraphType(row)
 }
 
 /**

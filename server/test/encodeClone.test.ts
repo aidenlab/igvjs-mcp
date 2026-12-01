@@ -229,7 +229,7 @@ describe('search_catalogues on a Worker without the key', () => {
 const SUMMARY: SessionSummary = { genome: 'hg38', loci: ['all'], tracks: [], crosshairs: false, centreLine: false, controls: false }
 
 /** Calls load_tracks with `tracks` on a Room with a Viewer, and gives the tracks of the command the Viewer was sent. */
-async function tracksSent(room: string, tracks: Array<{ url: string; name?: string }>, call: typeof keyedCall = keyedCall) {
+async function tracksSent(room: string, tracks: Array<{ url: string; name?: string; graphType?: string }>, call: typeof keyedCall = keyedCall) {
   const viewer = await openViewer(room)
   await join(viewer)
   const reply = call('load_tracks', { room, tracks })
@@ -239,7 +239,7 @@ async function tracksSent(room: string, tracks: Array<{ url: string; name?: stri
   const result = await reply
   expect(result.isError).toBeFalsy()
   expect(result.content[0].text).toMatch(/^Done\.\n\nSession summary:\n/) // no note: the reply is as it was
-  return (message.command as { tracks: Array<{ url: string; name?: string }> }).tracks
+  return (message.command as { tracks: Array<{ url: string; name?: string; graphType?: string }> }).tracks
 }
 
 const PORTAL_LINK = `${PORTAL}/files/ENCFF001AAA/@@download/ENCFF001AAA.bigWig`
@@ -299,6 +299,58 @@ describe('load_tracks on a Worker with the ENCODE clone', () => {
   it('does not ask the clone when no track is an ENCODE file link', async () => {
     expect(await tracksSent('ENC0DE0004', [{ url: OTHER_LINKS[0] }, { url: OTHER_LINKS[1] }])).toEqual([{ url: OTHER_LINKS[0] }, { url: OTHER_LINKS[1] }])
     expect(asked).toEqual([])
+  })
+})
+
+describe('load_tracks of sequence contribution scores on a Worker with the ENCODE clone', () => {
+  const COUNTS = 'counts sequence contribution scores'
+  const answering = (outputTypes: Record<string, string>) => (url: URL) =>
+    Response.json({
+      results: url.searchParams.getAll('ref').map((ref) => {
+        const accession = /ENCFF[A-Z0-9]{6}/.exec(ref)![0]
+        return { ref, accession, s3_url: `${S3}/${accession}.bigWig`, output_type: outputTypes[accession] ?? 'fold change over control' }
+      }),
+    })
+
+  it('loads them as dynseq, asked of the clone by accession for a link already in the bucket, and leaves other files and a given graph type alone', async () => {
+    clone = answering({ ENCFF001AAA: COUNTS, ENCFF004AAA: 'profile sequence contribution scores', ENCFF005AAA: COUNTS })
+
+    const sent = await tracksSent('ENC0DE0006', [
+      { url: PORTAL_LINK },
+      { url: `${S3}/ENCFF004AAA.bigWig`, name: 'profile' },
+      { url: `${S3}/ENCFF005AAA.bigWig`, graphType: 'line' },
+      { url: `${S3}/ENCFF006AAA.bigWig` },
+      { url: `${S3}/ENCFF007AAA.bigBed` },
+    ])
+
+    expect(sent).toEqual([
+      { url: `${S3}/ENCFF001AAA.bigWig`, graphType: 'dynseq' },
+      { url: `${S3}/ENCFF004AAA.bigWig`, name: 'profile', graphType: 'dynseq' },
+      { url: `${S3}/ENCFF005AAA.bigWig`, graphType: 'line' },
+      { url: `${S3}/ENCFF006AAA.bigWig` },
+      { url: `${S3}/ENCFF007AAA.bigBed` },
+    ])
+    expect(asked).toHaveLength(1)
+    expect(asked[0].url.searchParams.getAll('ref')).toEqual([PORTAL_LINK, 'ENCFF004AAA', 'ENCFF005AAA', 'ENCFF006AAA'])
+  })
+
+  it('sends a bucket link as given when the clone does not answer', async () => {
+    clone = down
+
+    expect(await tracksSent('ENC0DE0007', [{ url: `${S3}/ENCFF004AAA.bigWig` }])).toEqual([{ url: `${S3}/ENCFF004AAA.bigWig` }])
+  })
+
+  it('search_catalogues gives such a row graphType dynseq, and no other row one', async () => {
+    clone = found([cloneFile('ENCFF004AAA', { output_type: COUNTS, assay_title: 'ATAC-seq', target_label: undefined }), cloneFile('ENCFF001AAA')])
+
+    const rows = tracksIn(await keyedCall('search_catalogues', { genome: 'hg38', query: 'K562' }))
+
+    const ofEncode = rows.filter(({ catalogue }) => catalogue === 'ENCODE')
+    expect(rows.filter(({ graphType }) => graphType)).toHaveLength(1)
+    expect(ofEncode.map(({ accession, graphType }) => ({ accession, graphType }))).toEqual([
+      { accession: 'ENCFF004AAA', graphType: 'dynseq' },
+      { accession: 'ENCFF001AAA', graphType: undefined },
+    ])
   })
 })
 

@@ -76,13 +76,14 @@ export const COMMAND_TOOLS: CommandTool[] = [
   {
     name: 'load_tracks',
     title: 'Load tracks',
-    description: `Load one or several tracks into igv-bot, each from the URL of its file. The URLs come from a reply of search_catalogues (pass the row's url, and its name as the track's name) or from the user, who may give any URL their browser can fetch. Load every track a request asks for in one call: they are shown in the order given, and the Session summary of the reply says where igv.js put them, as a rule above the genome's own annotation track. A track given no name gets igv.js's default, the name of its file. When a loose request matches many tracks in the Catalogues, pick a sensible default, say in one line what you picked, and load it; ask the user only when the candidates differ in a way they would care about. A track that does not load is reported as an error carrying igv.js's own message, as for a file that does not exist or a host that does not permit cross-origin requests; the other tracks of the call are still loaded, and the Session summary shows which. ${REPLY}`,
+    description: `Load one or several tracks into igv-bot, each from the URL of its file. The URLs come from a reply of search_catalogues (pass the row's url, and its name as the track's name) or from the user, who may give any URL their browser can fetch. Load every track a request asks for in one call: they are shown in the order given, and the Session summary of the reply says where igv.js put them, as a rule above the genome's own annotation track. A track given no name gets igv.js's default, the name of its file. When a loose request matches many tracks in the Catalogues, pick a sensible default, say in one line what you picked, and load it; ask the user only when the candidates differ in a way they would care about. A track that does not load is reported as an error carrying igv.js's own message, as for a file that does not exist or a host that does not permit cross-origin requests; the other tracks of the call are still loaded, and the Session summary shows which. A search_catalogues row that has a graphType, as the sequence contribution scores of a model have dynseq, is to be loaded with it: dynseq draws the bases of the sequence at the height of the values once the view is below 2 bp per pixel, and bars further out. ${REPLY}`,
     inputSchema: {
       tracks: z
         .array(
           z.object({
             url: z.string().describe("The URL of the track's file, such as the url of a search_catalogues row"),
             name: z.string().optional().describe("The name to show the track under, such as the name of a search_catalogues row. Leave it out for the file's name."),
+            graphType: z.enum(GRAPH_TYPES).optional().describe('How a signal track is drawn from the start. Pass the graphType of a search_catalogues row that has one; otherwise leave it out.'),
           }),
         )
         .min(1)

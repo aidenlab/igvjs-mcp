@@ -150,6 +150,8 @@ export interface TrackToLoad {
   url: string
   /** Absent for igv.js's default, the file's name. */
   name?: string
+  /** How a wig (signal) track is drawn from the start, one of GRAPH_TYPES. Absent for igv.js's default, bar. */
+  graphType?: string
 }
 
 /** Which track of the Session summary is meant: one of the two. */
