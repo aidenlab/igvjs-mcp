@@ -35,6 +35,7 @@ npm run test:run
 VERSION="$(node scripts/version.mjs)"
 if [[ "$TARGET" != viewer ]]; then
   deploy_worker "$VERSION"
+  note_encode_key
   check_worker_version "$VERSION"
 fi
 if [[ "$TARGET" != worker ]]; then

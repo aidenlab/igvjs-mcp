@@ -4,3 +4,7 @@
 
 # Any string works locally; without it the x-openai-session (ChatGPT) path fails.
 SESSION_HMAC_SECRET=local-dev-only
+
+# The key the ENCODE clone (ENCODE_API_URL in wrangler.toml) is asked under. Empty,
+# the clone is off: ENCODE is searched in its tables alone and there is no query_encode.
+ENCODE_API_KEY=

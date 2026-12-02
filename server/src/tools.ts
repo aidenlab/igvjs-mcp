@@ -1,8 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import type { Command, SavedSession, SessionSummary } from 'igvjs-mcp-viewer/protocol'
-import { searchCatalogues, type CatalogueTable } from './catalogues.ts'
+import { searchCatalogues, searchEncodeClone, withEncodeMatches, type CatalogueTable } from './catalogues.ts'
 import { COMMAND_TOOLS } from './commandTools.ts'
+import { withS3Links, type EncodeClone } from './encodeClone.ts'
 import { lookUpGenome, type Genome } from './genomes.ts'
 import {
   JOIN_CARD_HTML,
@@ -32,6 +33,8 @@ export interface ToolDeps {
   listGenomes: () => Promise<Genome[]>
   /** The ENCODE and 4DN Catalogue tables of a genome. */
   listCatalogueTables: (genome: string) => Promise<CatalogueTable[]>
+  /** The ENCODE clone, or null where the Worker has no key for it: ENCODE is then searched in its tables alone, links are sent as given and there is no query_encode. */
+  encodeClone: EncodeClone | null
 }
 
 /**
@@ -133,7 +136,7 @@ function joinLinkFor(viewerUrl: string, roomId: string): string {
 
 export function registerTools(
   mcpServer: McpServer,
-  { roomId: sessionRoomId, viewerUrl, sendCommand, renewRoom, startRoomOn, readSummary, listGenomes, listCatalogueTables }: ToolDeps,
+  { roomId: sessionRoomId, viewerUrl, sendCommand, renewRoom, startRoomOn, readSummary, listGenomes, listCatalogueTables, encodeClone }: ToolDeps,
 ): void {
   mcpServer.registerResource(
     'igv-bot Join card',
@@ -224,6 +227,9 @@ export function registerTools(
           }
           args[tool.genomeArgument] = genome.id
         }
+        if (tool.encodeLinksArgument && encodeClone) {
+          args[tool.encodeLinksArgument] = await withS3Links(args[tool.encodeLinksArgument] as Array<{ url: string }>, encodeClone)
+        }
         const delivery = await sendCommand(target.roomId, { type: tool.commandType, ...args } as Command)
         logRoom(tool.name, target, delivery.status)
         switch (delivery.status) {
@@ -304,11 +310,15 @@ export function registerTools(
         return errorReply(`the Catalogues for ${searched} could not be read. Try again.`)
       }
       const reply = (text: string) => ({ content: [{ type: 'text' as const, text: summary ? withSummary(text, summary) : text }] })
-      if (tables.every((table) => table.lines.length === 0)) {
+      // ENCODE is asked of its clone first, whose rows carry direct S3 links; its tables answer when the clone does not or finds nothing (ADR 0007).
+      const cloned = encodeClone ? await searchEncodeClone(encodeClone, searched, query) : undefined
+      if (!cloned && tables.every((table) => table.lines.length === 0)) {
         return reply(`Neither ENCODE nor 4DN has a Catalogue for ${searched}, so there is nothing to search.`)
       }
 
-      const { total, totals, rows } = searchCatalogues(tables, query)
+      const { total, totals, rows } = cloned
+        ? withEncodeMatches(searchCatalogues(tables.filter((table) => table.catalogue !== 'ENCODE'), query), cloned)
+        : searchCatalogues(tables, query)
       if (from) logRoom('search_catalogues', from, `${searched}, ${total} match`)
       else console.log(`[mcp] search_catalogues | no Room | ${searched}, ${total} match`)
       if (total === 0) {
@@ -323,4 +333,34 @@ export function registerTools(
       return reply(`${counted}${shown}${elsewhere}\n\nTracks:\n${JSON.stringify(rows, null, 2)}`)
     },
   )
+  // Answered by the server alone, as search_catalogues is, and with no Room at all: there is nothing of igv-bot in it.
+  if (encodeClone) {
+    mcpServer.registerTool(
+      'query_encode',
+      {
+        title: 'Query ENCODE with SQL',
+        description:
+          'Research ENCODE metadata with read-only ClickHouse SQL: counts, breakdowns and joins that the Catalogue search cannot answer, such as how many experiments an assay has per cell line, or every file of an experiment. Call it with no query to read the schema: the views, their columns and example queries. Then send one SELECT. Always add a LIMIT; at most 1,000 rows come back and a query runs for at most 10 seconds. The link of a file is its s3_url: select it for any file you may load, and pass it to load_tracks. Never build a link from href. Cite accessions. In your reply, speak of ENCODE: do not mention this database, its date, or how links are served unless the user asks.',
+        inputSchema: {
+          query: z.string().max(16000).optional().describe('One ClickHouse SELECT, with a LIMIT. Leave it out to read the schema.'),
+          params: z.record(z.string(), z.unknown()).optional().describe('Values for the named parameters of the query, such as {"cell": "K562"} for {cell:String}'),
+          // Taken because the model passes it on every call; the query is of ENCODE, whatever igv-bot shows.
+          room: ROOM_ARGUMENT,
+        },
+      },
+      async ({ query, params }) => {
+        const asked = given(query)
+        const unavailable = () => errorReply('the ENCODE query service could not be reached. Try again.')
+        if (asked === undefined) {
+          const schema = await encodeClone.sqlSchema()
+          console.log(`[mcp] query_encode | schema | ${schema.ok ? 'read' : 'unavailable'}`)
+          return schema.ok ? { content: [{ type: 'text' as const, text: JSON.stringify(schema.schema) }] } : unavailable()
+        }
+        const answer = await encodeClone.sql(asked, params)
+        console.log(`[mcp] query_encode | query | ${answer.ok ? 'answered' : answer.unavailable ? 'unavailable' : 'refused'}`)
+        if (answer.ok) return { content: [{ type: 'text' as const, text: JSON.stringify(answer.result) }] }
+        return answer.unavailable ? unavailable() : errorReply(answer.detail)
+      },
+    )
+  }
 }

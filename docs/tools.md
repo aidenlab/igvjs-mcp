@@ -10,6 +10,7 @@ The tools the Connector gives the model, and how each is used. The wording the m
 | [`zoom_in`](#zoom_in-and-zoom_out), [`zoom_out`](#zoom_in-and-zoom_out) | Zooms by a factor of two |
 | [`change_genome`](#change_genome) | Changes to another genome assembly |
 | [`search_catalogues`](#search_catalogues) | Finds tracks in the ENCODE and 4DN Catalogues |
+| [`query_encode`](#query_encode) | Researches ENCODE metadata with SQL, where the server has the ENCODE clone |
 | [`load_tracks`](#load_tracks) | Loads one or several tracks by URL |
 | [`remove_track`](#remove_track) | Removes one track |
 | [`set_track_height`](#set_track_height) | Sets the height of one, several or all tracks |
@@ -136,6 +137,27 @@ Turns a loose request into specific tracks. It is answered by the server alone: 
 
 The reply gives the count of all matching rows, in total and in each Catalogue, and at most 20 of them in full, each with the `name` and `url` to pass to `load_tracks`. Matching ignores case and punctuation; there are no synonyms.
 
+Where the server has the key of the ENCODE clone (ADR 0007), the ENCODE Catalogue is asked of the clone first, and each ENCODE row's `url` is the file's direct S3 link. When the clone does not answer or finds nothing, and where there is no key, ENCODE's rows come from its igv-data table, with links to the ENCODE portal. The reply reads the same either way, and 4DN always comes from its table. The clone matches a filter against a field's whole value where the table is matched word by word, so the two can find different rows; the assay `ChIP-seq` is asked of the clone as both `TF ChIP-seq` and `Histone ChIP-seq`.
+
+### `query_encode`
+
+Listed only where the server has the key of the ENCODE clone (ADR 0007). It researches ENCODE's metadata with read-only ClickHouse SQL: counts, breakdowns and joins that a Catalogue search cannot answer. Like `search_catalogues` it is answered by the server alone; it needs no Room and its reply carries no Session summary.
+
+| Argument | |
+| --- | --- |
+| `query` | One `SELECT`, with a `LIMIT`. Left out, the reply is the schema: the views, their columns and example queries |
+| `params` | Values for the query's named parameters |
+
+```text
+"how many CTCF experiments per cell line?"   query_encode {}, then
+                                             query_encode { query: "SELECT … FROM ENCODE_API.experiments … LIMIT 50" }
+```
+
+- The reply is the clone's JSON: `columns`, `rows` and `row_count`. At most 1,000 rows come back, and a query runs for at most 10 seconds.
+- A query the clone refuses is an error carrying the clone's own message, such as ClickHouse's for a column that does not exist. A clone that does not answer is an error that says so.
+- To load a file it found, the model selects its `s3_url` and passes that to `load_tracks`, never a link built from `href`.
+- The clone is a snapshot: the schema reply gives its date, which the model says when an answer depends on what exists.
+
 ### `load_tracks`
 
 | Argument | |
@@ -147,6 +169,8 @@ The reply gives the count of all matching rows, in total and in each Catalogue, 
                                        load_tracks { tracks: [{ url: "https://www.encodeproject.org/files/…bigWig", name: "K562 CTCF" }] }
 "load https://example.org/a.bw"        load_tracks { tracks: [{ url: "https://example.org/a.bw" }] }
 ```
+
+Where the server has the key of the ENCODE clone, a link to a file on the ENCODE portal (`encodeproject.org/files/…`), which only redirects to S3 and is sometimes blocked, is sent to the Viewer as the file's direct S3 link (ADR 0007). A link the clone has no S3 link for, and every link when the clone does not answer, goes as given.
 
 Every track a request asks for goes in one call. A track that does not load is an error carrying igv.js's own message; the other tracks of the call are still loaded, and the Session summary shows which.
 
