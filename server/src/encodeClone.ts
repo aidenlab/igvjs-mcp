@@ -38,8 +38,15 @@ export interface EncodeClone {
   sqlSchema: () => Promise<CloneSchemaResult>
 }
 
-/** How long the clone is given to answer. */
+/** How long the clone is given to answer a search or a query. */
 const TIMEOUT_MS = 8_000
+
+/**
+ * How long it is given for a lookup by key, a file's link or the schema: these
+ * answer in half a second, 2 s at the slowest measured (2026-12-01), and a
+ * track waits on the first before it loads.
+ */
+const LOOKUP_TIMEOUT_MS = 4_000
 
 /** How many refs one `/resolve-s3/` request takes. */
 const MAX_REFS = 25
@@ -58,13 +65,13 @@ function isLink(value: unknown): value is string {
  */
 export function encodeClone(baseUrl: string, key: string, fetcher: typeof fetch = (input, init) => fetch(input, init)): EncodeClone {
   /** One request. No answer at all is `undefined`; a redirect is not followed, since the key must go nowhere else. */
-  async function ask(path: string, init: RequestInit = {}): Promise<Response | undefined> {
+  async function ask(path: string, init: RequestInit = {}, timeoutMs = TIMEOUT_MS): Promise<Response | undefined> {
     try {
       return await fetcher(new URL(path, baseUrl).toString(), {
         ...init,
         headers: { Accept: 'application/json', 'X-API-Key': key, ...init.headers },
         redirect: 'manual',
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       })
     } catch (error) {
       console.warn(`[encode clone] ${path.split('?')[0]} did not answer:`, error)
@@ -101,7 +108,7 @@ export function encodeClone(baseUrl: string, key: string, fetcher: typeof fetch 
       const distinct = [...new Set(refs)]
       for (let start = 0; start < distinct.length; start += MAX_REFS) {
         const batch = distinct.slice(start, start + MAX_REFS)
-        const response = await ask(`/resolve-s3/?${new URLSearchParams(batch.map((ref) => ['ref', ref]))}`)
+        const response = await ask(`/resolve-s3/?${new URLSearchParams(batch.map((ref) => ['ref', ref]))}`, {}, LOOKUP_TIMEOUT_MS)
         // A lone ref the clone cannot resolve is answered with an error status; the clone itself is there.
         if (response && [400, 404, 409].includes(response.status)) continue
         const body = await jsonOf(response, '/resolve-s3/')
@@ -137,7 +144,7 @@ export function encodeClone(baseUrl: string, key: string, fetcher: typeof fetch 
     },
 
     async sqlSchema() {
-      const schema = await jsonOf(await ask('/sql/schema'), '/sql/schema')
+      const schema = await jsonOf(await ask('/sql/schema', {}, LOOKUP_TIMEOUT_MS), '/sql/schema')
       return schema ? { ok: true, schema } : UNAVAILABLE
     },
   }
