@@ -14,7 +14,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { catalogueSource } from './catalogues.ts'
 import { encodeClone } from './encodeClone.ts'
 import { genomeListSource } from './genomes.ts'
-import { deriveRoomId, isRoomId, mintRoomId } from './roomId.ts'
+import { isRoomId, mintRoomId } from './roomId.ts'
 import { registerTools, SERVER_INSTRUCTIONS } from './tools.ts'
 import { versionReport } from './version.ts'
 import { versionPage } from './versionPage.ts'
@@ -87,11 +87,10 @@ interface JsonRpcMessage {
 
 /**
  * Workers are stateless, so every request gets a fresh McpServer and transport.
- * The MCP session id is a Room id: minted on `initialize`, echoed back by the
- * Host on later requests, and read from the header here. ChatGPT does not echo
- * it but sends `x-openai-session` on every request; its Room id is derived from
- * that by HMAC under the SESSION_HMAC_SECRET secret (ADR 0002). A tool call
- * that carries a `room` argument acts on that Room instead (ADR 0003).
+ * No request header picks a Room: a tool reaches one only through its `room`
+ * argument, which the model carries from open_viewer's reply (ADR 0003).
+ * `initialize` still answers with an `mcp-session-id`, but it is opaque: freshly
+ * minted, never read back.
  */
 async function handleMcpRequest(request: Request, env: Env): Promise<Response> {
   let body: JsonRpcMessage | JsonRpcMessage[]
@@ -102,33 +101,11 @@ async function handleMcpRequest(request: Request, env: Env): Promise<Response> {
   }
 
   try {
-    const sessionId = request.headers.get('mcp-session-id')
-    const openaiSession = request.headers.get('x-openai-session')
     const methods = [body].flat().map((message) => message.method ?? 'response')
-    console.log(
-      `[mcp] ${methods.join(',')} | mcp-session-id: ${sessionId ? 'present' : 'none'} | x-openai-session: ${openaiSession ? 'present' : 'none'}`,
-    )
-
-    let roomId = isRoomId(sessionId) ? sessionId : null
-    if (!roomId && openaiSession) {
-      // No secret, no Room: there is no fallback key.
-      if (!env.SESSION_HMAC_SECRET) {
-        console.error('[mcp] SESSION_HMAC_SECRET is not set; refusing x-openai-session request')
-        return Response.json(
-          {
-            jsonrpc: '2.0',
-            error: { code: -32603, message: 'Server misconfigured: SESSION_HMAC_SECRET is not set' },
-            id: Array.isArray(body) ? null : (body.id ?? null),
-          },
-          { status: 500 },
-        )
-      }
-      roomId = await deriveRoomId(openaiSession, env.SESSION_HMAC_SECRET)
-    }
+    console.log(`[mcp] ${methods.join(',')}`)
 
     const mcpServer = new McpServer({ name: 'igv-bot', version: env.VERSION }, { instructions: SERVER_INSTRUCTIONS })
     registerTools(mcpServer, {
-      roomId,
       viewerUrl: env.VIEWER_URL,
       sendCommand: (commandRoomId, command) => env.ROOM.get(env.ROOM.idFromName(commandRoomId)).command(command),
       renewRoom: (renewedRoomId) => env.ROOM.get(env.ROOM.idFromName(renewedRoomId)).renew(),
@@ -149,7 +126,8 @@ async function handleMcpRequest(request: Request, env: Env): Promise<Response> {
 
     if (!methods.includes('initialize') || !response.ok) return response
     const patched = new Response(response.body, response)
-    patched.headers.set('mcp-session-id', roomId ?? mintRoomId())
+    // Kept for Hosts that may expect one (ADR 0002). It borrows the Room id's format but names no Room.
+    patched.headers.set('mcp-session-id', mintRoomId())
     return patched
   } catch (error) {
     console.error('Error handling MCP request:', error)

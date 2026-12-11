@@ -68,21 +68,6 @@ check_worker_tools() {
   echo "the live Worker lists $names"
 }
 
-# Sets SESSION_HMAC_SECRET only if it is missing: changing it moves every ChatGPT
-# Conversation to a new Room. A list that fails stops here, since read as "not set" it
-# would change the secret.
-ensure_secret() {
-  local out
-  out="$(wrangler secret list --env "$WRANGLER_ENV" --format json 2>/dev/null)" \
-    || { echo "could not list the secrets of the $WRANGLER_ENV Worker; nothing was changed" >&2; return 1; }
-  if [[ "$out" == *'"SESSION_HMAC_SECRET"'* ]]; then
-    echo "SESSION_HMAC_SECRET is already set"
-  else
-    echo "SESSION_HMAC_SECRET is not set; storing 32 random bytes"
-    openssl rand -hex 32 | wrangler secret put SESSION_HMAC_SECRET --env "$WRANGLER_ENV"
-  fi
-}
-
 # Says whether ENCODE_API_KEY is set, and never sets it or fails: the key is the ENCODE
 # clone's to give, and without it the Worker only leaves the clone alone (ADR 0007).
 note_encode_key() {

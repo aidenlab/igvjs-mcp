@@ -6,14 +6,14 @@
 import { inflateRawSync } from 'node:zlib'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { Browser, Page } from 'playwright'
-import { callTool, newSession, openViewer, showControls } from '../model.ts'
+import { callTool, newRoom, openViewer, showControls } from '../model.ts'
 
 let browser: Browser
 let page: Page
 let room: string
 
 beforeAll(async () => {
-  room = await newSession()
+  room = await newRoom()
   ;({ browser, page } = await openViewer(room))
 })
 

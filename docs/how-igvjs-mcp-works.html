@@ -237,7 +237,7 @@ td.how { white-space: nowrap; }
 
 <ul class="toc">
   <li><a href="#parts">The parts and the wires</a></li>
-  <li><a href="#room">One Room id, three ways in</a></li>
+  <li><a href="#room">One Room id, one way in</a></li>
   <li><a href="#open">Scenario: “open igv-bot”</a></li>
   <li><a href="#call">Scenario: “go to MYC”</a></li>
   <li><a href="#hand">When the person changes the view</a></li>
@@ -370,7 +370,7 @@ td.how { white-space: nowrap; }
 <table>
   <thead><tr><th class="n"></th><th>Between</th><th>How</th><th>What crosses it</th><th>When</th></tr></thead>
   <tbody>
-    <tr><td class="n">A</td><td>Host and Worker</td><td class="how">POST <code>/mcp</code></td><td>MCP JSON-RPC. <code>initialize</code>, answered with a Room id as the <code>mcp-session-id</code> header; <code>tools/list</code> and <code>tools/call</code>; <code>resources/read</code> for the Join card. Each is answered at once, as JSON; there is no event stream. Every call except the first <code>open_viewer</code> names the Room id in its <code>room</code> argument.</td><td>Each time the model uses a tool.</td></tr>
+    <tr><td class="n">A</td><td>Host and Worker</td><td class="how">POST <code>/mcp</code></td><td>MCP JSON-RPC. <code>initialize</code>, answered with an opaque <code>mcp-session-id</code> header that names no Room; <code>tools/list</code> and <code>tools/call</code>; <code>resources/read</code> for the Join card. Each is answered at once, as JSON; there is no event stream. Every call except the first <code>open_viewer</code> names the Room id in its <code>room</code> argument.</td><td>Each time the model uses a tool.</td></tr>
     <tr><td class="n igv">B</td><td>Room and Viewer</td><td class="how">WebSocket <code>/ws?room=</code></td><td>Down: <code>joined</code>, with the Session and the Viewer settings saved in the Room if there are any; <code>expired</code>; a Command. Up: <code>join</code>; an ack with igv.js’s result and the Session summary; the Session with its summary after every change, whoever made it; and the Viewer settings after every change to them.</td><td>Opened by the Viewer when it loads. Stays open, and is reopened when it drops.</td></tr>
     <tr><td class="n igv">C</td><td>Viewer page site and Viewer</td><td class="how">GET</td><td>The Viewer’s HTML, scripts and styles, igv.js among them.</td><td>Once, when the Join link opens.</td></tr>
     <tr><td class="n igv">D</td><td>Data hosts and Viewer</td><td class="how">GET</td><td>Genome sequences and annotations, track files, gene lookups. igv.js fetches them itself, from any host the browser’s CORS rules allow.</td><td>Whenever igv.js needs them.</td></tr>
@@ -383,28 +383,18 @@ td.how { white-space: nowrap; }
 
 <p>Three wires are missing on purpose. The Worker never serves the Viewer: anything but <code>/mcp</code> and <code>/ws</code> is answered 404, and the page comes from its own site. The Join card never holds the genome browser: the Host’s sandbox forbids framing another site, so the card carries a link and a button and nothing more. And the Viewer never calls <code>/mcp</code>: it reaches the Worker only through its Room’s socket.</p>
 
-<h2 id="room">One Room id, three ways in</h2>
+<h2 id="room">One Room id, one way in</h2>
 
-<p>A Room ties one conversation to its Viewer. It is a Cloudflare Durable Object, one per Room id, and the id is ten Crockford base32 characters, short enough to sit in a Join link and long enough to be unguessable. A tool call can name its Room in three ways, and the Worker takes the first it finds.</p>
+<p>A Room ties one conversation to its Viewer. It is a Cloudflare Durable Object, one per Room id, and the id is ten Crockford base32 characters, short enough to sit in a Join link and long enough to be unguessable. A tool call reaches a Room one way only: through its <code>room</code> argument. No request header picks a Room.</p>
 
 <figure>
   <div class="figwrap">
-  <svg class="fig" viewBox="0 0 1000 214" role="img" aria-label="Three ways a tool call names its Room: the room argument, the mcp-session-id header, or the x-openai-session header by HMAC. All lead to one Room, 7KQ2M9XA4T, which the Viewer also reaches through the room in its Join link.">
-    <rect class="bx-g" x="20" y="14" width="250" height="52"/>
-    <text class="t-h" x="145" y="36" text-anchor="middle">the <tspan class="t-m">room</tspan> argument</text>
-    <text class="t-s" x="145" y="54" text-anchor="middle">carried by the model; first</text>
+  <svg class="fig" viewBox="0 0 1000 214" role="img" aria-label="A tool call names its Room by the room argument, which leads to one Room, 7KQ2M9XA4T. The Viewer also reaches it through the room in its Join link.">
+    <rect class="bx-g" x="20" y="80" width="250" height="52"/>
+    <text class="t-h" x="145" y="102" text-anchor="middle">the <tspan class="t-m">room</tspan> argument</text>
+    <text class="t-s" x="145" y="120" text-anchor="middle">minted by open_viewer, carried by the model</text>
 
-    <rect class="bx" x="20" y="80" width="250" height="52"/>
-    <text class="t-h" x="145" y="102" text-anchor="middle">the <tspan class="t-m">mcp-session-id</tspan> header</text>
-    <text class="t-s" x="145" y="120" text-anchor="middle">minted on initialize; else</text>
-
-    <rect class="bx" x="20" y="146" width="250" height="52"/>
-    <text class="t-h" x="145" y="168" text-anchor="middle">the <tspan class="t-m">x-openai-session</tspan> header</text>
-    <text class="t-s" x="145" y="186" text-anchor="middle">by HMAC, for ChatGPT; else</text>
-
-    <path class="w" d="M271 40 H320 V100 H378" marker-end="url(#a)"/>
     <line class="w" x1="271" y1="106" x2="378" y2="106" marker-end="url(#a)"/>
-    <path class="w" d="M271 172 H320 V112 H378" marker-end="url(#a)"/>
 
     <rect class="bx-g" x="380" y="66" width="220" height="80"/>
     <text class="t-h" x="490" y="90" text-anchor="middle">Room</text>
@@ -420,14 +410,14 @@ td.how { white-space: nowrap; }
     <text class="t-s" x="870" y="125" text-anchor="middle">its own Join link</text>
   </svg>
   </div>
-  <figcaption><b>Figure 2.</b> How a tool call and a Viewer reach the same Room. The model’s <code>room</code> argument wins over both headers. The Viewer is never told the id by the Worker: it reads it from the address it was opened at.</figcaption>
+  <figcaption><b>Figure 2.</b> How a tool call and a Viewer reach the same Room. The Worker reads the Room from the model’s <code>room</code> argument alone. The Viewer is never told the id by the Worker: it reads it from the address it was opened at.</figcaption>
 </figure>
 
-<aside class="note">The two headers predate the <code>room</code> argument and are kept as fallbacks. ChatGPT does not echo <code>mcp-session-id</code> but sends <code>x-openai-session</code> on every request; the Worker turns that into a Room id with HMAC-SHA256 under the <code>SESSION_HMAC_SECRET</code> secret, so the raw value never appears in a link.</aside>
+<aside class="note">Two headers once named a Room as well: the <code>mcp-session-id</code> minted on <code>initialize</code>, and, for ChatGPT, a Room id derived from <code>x-openai-session</code> under a secret. Once <code>open_viewer</code> minted a Room per conversation, no Viewer ever joined theirs, and they were retired (#26). <code>initialize</code> still answers with an <code>mcp-session-id</code>, which names no Room.</aside>
 
-<p>The Room id comes from the model on every call rather than from the MCP session because a Host does not keep one session per conversation. Claude desktop makes its first calls from the chat and, once the model has used the Side panel, every later call from a second MCP session with a Room of its own, which is empty. The model is the one thing that stays with the conversation (ADR 0003).</p>
+<p>The Room id comes from the model on every call rather than from the MCP session because a Host does not keep one session per conversation. Claude desktop makes its first calls from the chat and, once the model has used the Side panel, every later call from a second MCP session. No header the Host sends follows the conversation across that change. The model is the one thing that stays with the conversation (ADR 0003).</p>
 
-<p>For the same reason <code>open_viewer</code> without <code>room</code> never returns the MCP session’s Room: it mints a new one. The chat’s MCP session is shared by several conversations, and a Room shared between them would open one conversation’s igv-bot on another’s last view. A new conversation starts on the default view; <code>open_viewer</code> with <code>room</code> gets the same igv-bot back.</p>
+<p><code>open_viewer</code> without <code>room</code> mints a new Room each time. The chat’s MCP session is shared by several conversations, and a Room shared between them would open one conversation’s igv-bot on another’s last view. A new conversation starts on the default view; <code>open_viewer</code> with <code>room</code> gets the same igv-bot back.</p>
 
 <h2 id="open">Scenario: “open igv-bot”</h2>
 
@@ -509,7 +499,7 @@ td.how { white-space: nowrap; }
 <table>
   <thead><tr><th class="n"></th><th>Wire</th><th>What happens</th></tr></thead>
   <tbody>
-    <tr><td class="n">1</td><td>A</td><td>The Host posts <code>initialize</code>. The Worker answers with a freshly minted Room id as the <code>mcp-session-id</code> header, which the Host sends back on later requests. That Room is only a fallback; no Join link ever names it.</td></tr>
+    <tr><td class="n">1</td><td>A</td><td>The Host posts <code>initialize</code>. The Worker answers with a freshly minted <code>mcp-session-id</code> header, which the Host may send back on later requests. It is opaque: it names no Room, and the Worker never reads it.</td></tr>
     <tr><td class="n">2</td><td>A</td><td>The model calls <code>open_viewer</code>. The Worker mints a new Room id and replies with it and the Join link, <code>https://igv-viewer-dev.pages.dev/?room=7KQ2M9XA4T</code>. The Viewer is not contacted, and nothing is stored in the Room. The reply tells the model to open the link in the Side panel if it has one, to pass the Room id on every later call, and to repeat neither to the person.</td></tr>
     <tr><td class="n">3</td><td>A, F</td><td>A Host that renders MCP Apps reads the Join card from the Worker and hands it the result. The card shows one line of status and an Open igv-bot button. Other Hosts show the text link.</td></tr>
     <tr><td class="n">4</td><td></td><td>The model opens the Join link in Claude desktop’s Side panel. Where it cannot, the person presses Open igv-bot, and the card asks the Host to open the link; ChatGPT desktop in Codex mode reaches its Side panel this way. Where a Host has no Side panel, the link opens in a browser tab, and everything after works unchanged.</td></tr>
@@ -665,8 +655,7 @@ td.how { white-space: nowrap; }
   <thead><tr><th>What happens</th><th>Where</th><th>What the model or the person sees</th></tr></thead>
   <tbody>
     <tr><td>A call’s <code>room</code> is not a Room id</td><td>A</td><td>The Worker refuses it, and says to pass the Room id from <code>open_viewer</code>’s reply.</td></tr>
-    <tr><td>A call carries no <code>room</code>, and its MCP session’s Room has no Viewer</td><td>A</td><td>An error that says to call again with <code>room</code>, or to open igv-bot first.</td></tr>
-    <tr><td>Only <code>x-openai-session</code> arrives, and the secret is not set</td><td>A</td><td>The request fails as a server misconfiguration. There is no fallback key.</td></tr>
+    <tr><td>A command carries no <code>room</code></td><td>A</td><td>An error that says to pass the Room id from <code>open_viewer</code>’s reply, or to call <code>open_viewer</code> first.</td></tr>
     <tr><td>A genome is not on the igv.org list, or the list cannot be read</td><td>E</td><td>An error listing the genomes available, or saying to try again. Nothing is sent to the Viewer.</td></tr>
     <tr><td>The Catalogue tables cannot be read</td><td>E</td><td>An error that says to try again.</td></tr>
     <tr><td>No Viewer has joined the Room</td><td>B</td><td>An error that says to call <code>open_viewer</code> with this <code>room</code> and open its Join link.</td></tr>

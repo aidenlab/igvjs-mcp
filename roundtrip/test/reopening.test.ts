@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { Browser, Page } from 'playwright'
 import type { SessionSummary } from 'igvjs-mcp-viewer/protocol'
-import { callTool, newSession, openViewer, showControls } from '../model.ts'
+import { callTool, newRoom, openViewer, showControls } from '../model.ts'
 
 let browser: Browser
 let page: Page
@@ -16,7 +16,7 @@ let left: SessionSummary
 const SAVED_MS = 1500
 
 beforeAll(async () => {
-  room = await newSession()
+  room = await newRoom()
   ;({ browser, page } = await openViewer(room))
 
   // What the person leaves: a locus, a taller gene track, both display toggles on, and the Controls shown.
@@ -71,7 +71,7 @@ describe('reopening, round trip', () => {
   })
 
   it('a Room with no saved Session shows the default Viewer', async () => {
-    const fresh = await newSession()
+    const fresh = await newRoom()
     const other = await openViewer(fresh)
     try {
       const reply = await callTool(fresh, 'read_session_summary')

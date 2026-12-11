@@ -14,9 +14,7 @@
 # (<short sha>)" for both the Worker and the Viewer page, the Worker must list the igv
 # tools, and the Viewer must load.
 #
-# The first release creates the Worker, the Pages project and SESSION_HMAC_SECRET.
-# Later releases leave the secret as it is. The secret can only be put once the Worker
-# exists, so on the first release ChatGPT requests fail for the few seconds between.
+# The first release creates the Worker and the Pages project.
 set -euo pipefail
 
 USAGE="usage: scripts/deploy-prod.sh prod-YYYY-MM-DD[.N]"
@@ -59,7 +57,6 @@ echo "releasing $VERSION"
 (cd "$REPO_DIR" && npm ci --no-audit --no-fund --loglevel=error && npm run test:run)
 
 deploy_worker "$VERSION" --message "$TAG"
-ensure_secret
 note_encode_key
 check_worker_version "$VERSION"
 check_worker_tools

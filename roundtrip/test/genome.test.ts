@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, afterAll } from 'vitest'
 import type { Browser } from 'playwright'
-import { callTool, newSession, openViewer, toolReply } from '../model.ts'
+import { callTool, newRoom, openNew, openViewer, toolReply } from '../model.ts'
 
 const browsers: Browser[] = []
 
@@ -24,7 +24,7 @@ const MM10_TRACKS = [
 
 describe('changing genome, round trip', () => {
   it('change_genome replies with a Session summary naming the new genome and its default tracks', async () => {
-    const room = await newSession()
+    const room = await newRoom()
     await viewerIn(room)
     await callTool(room, 'go_to_locus', { locus: 'chr8:127,735,434-127,742,951' })
 
@@ -38,7 +38,7 @@ describe('changing genome, round trip', () => {
   })
 
   it('change_genome for a genome that is not on the igv.org list says so and leaves the Viewer as it was', async () => {
-    const room = await newSession()
+    const room = await newRoom()
     await viewerIn(room)
     const before = await callTool(room, 'go_to_locus', { locus: 'chr8:127,735,434-127,742,951' })
 
@@ -51,7 +51,7 @@ describe('changing genome, round trip', () => {
   })
 
   it('open_viewer given a genome and locus opens the Viewer there', async () => {
-    const opened = await toolReply(await newSession(), 'open_viewer', { genome: 'mm10', locus: 'chr11:101,442,001-101,444,000' })
+    const opened = await openNew({ genome: 'mm10', locus: 'chr11:101,442,001-101,444,000' })
     const room = opened.structuredContent!.room!
     await viewerIn(room)
 

@@ -7,14 +7,14 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest'
 import type { Browser, Page } from 'playwright'
 import { VIEWER_URL } from '../addresses.ts'
-import { callTool, newSession, openViewer, showControls, toolReply } from '../model.ts'
+import { callTool, newRoom, openNew, openViewer, showControls } from '../model.ts'
 
 let browser: Browser
 let page: Page
 let room: string
 
 beforeAll(async () => {
-  room = await newSession()
+  room = await newRoom()
   ;({ browser, page } = await openViewer(room))
   // The link is there once igv.js has loaded, hidden with the Controls.
   await page.locator('.shareable-url__copy:enabled').waitFor({ state: 'attached' })
@@ -71,7 +71,7 @@ beforeEach(async () => {
 
 describe('the Controls, round trip', () => {
   it('the Controls are hidden when a new Viewer opens, and the button offers to show them', async () => {
-    const opened = await anotherViewer(await newSession())
+    const opened = await anotherViewer(await newRoom())
 
     expect(await controlsOn(opened)).toEqual(HIDDEN)
     // The status line and the button are always shown.
@@ -81,7 +81,7 @@ describe('the Controls, round trip', () => {
   })
 
   it('a Viewer opened on a genome and locus has its Controls hidden too', async () => {
-    const { structuredContent } = await toolReply(await newSession(), 'open_viewer', { genome: 'mm10', locus: 'chr11' })
+    const { structuredContent } = await openNew({ genome: 'mm10', locus: 'chr11' })
     const opened = await anotherViewer((structuredContent as { room: string }).room)
 
     expect(await controlsOn(opened)).toEqual(HIDDEN)
@@ -158,7 +158,7 @@ describe('the Controls, round trip', () => {
       await held
       await route.continue()
     })
-    await loading.goto(`${VIEWER_URL}/?room=${await newSession()}`)
+    await loading.goto(`${VIEWER_URL}/?room=${await newRoom()}`)
     await loading.locator('.viewer__status--joined').waitFor()
 
     await showControls(loading)
@@ -201,7 +201,7 @@ describe('the Controls, round trip', () => {
   })
 
   it('shown by hand, the Controls are still shown after a reload, and the Shareable URL is the same as before they were shown', async () => {
-    const ownRoom = await newSession()
+    const ownRoom = await newRoom()
     const reopened = await anotherViewer(ownRoom)
     const before = await shareableUrlOf(ownRoom)
 
@@ -236,7 +236,7 @@ describe('the Controls, round trip', () => {
 
 describe('set_controls, round trip', () => {
   it('show: true shows the Controls, the Session summary says so, a reload keeps them shown, and the Shareable URL is the same as before', async () => {
-    const ownRoom = await newSession()
+    const ownRoom = await newRoom()
     const viewer = await anotherViewer(ownRoom)
     const before = await shareableUrlOf(ownRoom)
     expect((await callTool(ownRoom, 'read_session_summary')).summary.controls).toBe(false)
@@ -258,7 +258,7 @@ describe('set_controls, round trip', () => {
   })
 
   it('show: false hides them, and repeating it changes nothing and is no error', async () => {
-    const ownRoom = await newSession()
+    const ownRoom = await newRoom()
     const viewer = await anotherViewer(ownRoom)
     await callTool(ownRoom, 'set_controls', { show: true })
 
@@ -273,7 +273,7 @@ describe('set_controls, round trip', () => {
   })
 
   it('reaches every Viewer in the Room, as every Command does', async () => {
-    const ownRoom = await newSession()
+    const ownRoom = await newRoom()
     const first = await anotherViewer(ownRoom)
     const second = await anotherViewer(ownRoom)
 
@@ -286,7 +286,7 @@ describe('set_controls, round trip', () => {
   })
 
   it('the Session summary follows the button too', async () => {
-    const ownRoom = await newSession()
+    const ownRoom = await newRoom()
     const viewer = await anotherViewer(ownRoom)
 
     await showControls(viewer)
@@ -300,7 +300,7 @@ describe('set_controls, round trip', () => {
 
 describe('an Embedded Viewer, round trip', () => {
   it('opened with embedded, shows no Shareable URL after set_controls { show: true }, while get_shareable_url still answers', async () => {
-    const ownRoom = await newSession()
+    const ownRoom = await newRoom()
     const embedded = await browser.newPage({ viewport: { width: 1280, height: 800 } })
     await embedded.goto(`${VIEWER_URL}/?room=${ownRoom}&embedded`)
     await embedded.locator('.shareable-url__copy:enabled').waitFor({ state: 'attached' })

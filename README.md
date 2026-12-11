@@ -10,8 +10,7 @@ The vocabulary used here (Host, Connector, Viewer, Room, Join link, …) is defi
 
 - The **Viewer** is an ordinary web page that houses igv.js. It opens on hg38 in whole-genome view with the genome's default gene annotation track.
 - The **server** is a Cloudflare Worker with two public faces: an MCP endpoint (`/mcp`, stateless Streamable HTTP) for the Host, and a WebSocket endpoint (`/ws`) for Viewers, backed by one Durable Object per **Room**.
-- Each MCP session is bound to a Room whose short id is minted on `initialize`. A request that carries no such id but does carry ChatGPT's `x-openai-session` header gets a Room id derived from it by HMAC, under the `SESSION_HMAC_SECRET` secret.
-- An MCP session is not a Conversation: Claude desktop moves one Conversation across two MCP sessions. So `open_viewer` names the Room id in its reply, and every tool takes an optional `room` that the model passes back; a call carrying it acts on that Room whichever MCP session it arrives through (ADR 0003). `open_viewer` without `room` mints a new Room, so every Conversation starts with the default Viewer; with `room` it returns that Room, and the Viewer restores the Session saved there.
+- A Room is minted by `open_viewer` and carried by the model, and nothing else: no request header picks a Room. An MCP session is not a Conversation (Claude desktop moves one Conversation across two MCP sessions), so `open_viewer` names the Room id in its reply, and every tool takes an optional `room` that the model passes back; a call carrying it acts on that Room whichever MCP session it arrives through, and a command without it is told to pass it, or to call `open_viewer` first (ADR 0003). `initialize` answers with an `mcp-session-id`, which names no Room. `open_viewer` without `room` mints a new Room, so every Conversation starts with the default Viewer; with `room` it returns that Room, and the Viewer restores the Session saved there.
 - The `open_viewer` tool returns a **Join link**: the Viewer's URL carrying `?room=`. Opening it shows the Viewer, which joins that Room over WebSocket, shows the Room id in its status line, and reconnects by itself if the socket drops. A page that shows the Viewer inside it, such as geenee's Workspace, adds `embedded` to the Join link (`/?room=<Room id>&embedded`): the Viewer is then **Embedded** and never shows the Shareable URL, and its Controls are the Navigation bar alone.
 - Hosts that render MCP Apps also show a **Join card** in the Conversation: one line of status and an "Open igv-bot" button that opens the Join link through the Host.
 
@@ -58,7 +57,7 @@ Only the MCP endpoint needs the tunnel. The Join link still points at `http://lo
 Or call the tool by hand:
 
 ```sh
-# initialize: the mcp-session-id response header is the Room id
+# initialize (optional: no later call needs anything from it)
 curl -si http://localhost:8787/mcp \
   -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
@@ -66,19 +65,17 @@ curl -si http://localhost:8787/mcp \
 # open_viewer: replies with the Join link, http://localhost:5173/?room=<Room id>
 curl -s http://localhost:8787/mcp \
   -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-  -H 'mcp-session-id: <Room id>' \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"open_viewer","arguments":{}}}'
 ```
 
 Open the Join link in a browser: the Viewer shows hg38 and reports "Connected · Room <Room id>".
 
-With the Viewer open, a command tool moves it and replies with the Session summary:
+With the Viewer open, a command tool given its `room` moves it and replies with the Session summary:
 
 ```sh
 curl -s http://localhost:8787/mcp \
   -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-  -H 'mcp-session-id: <Room id>' \
-  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"go_to_gene","arguments":{"gene":"MYC"}}}'
+  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"go_to_gene","arguments":{"gene":"MYC","room":"<Room id>"}}}'
 ```
 
 ## Tests
@@ -112,12 +109,12 @@ Hosts use `/mcp` on the Worker, Viewers `/ws`. `GET /version` on the Worker show
 The Viewer page's version is its `version.json`, which the deploy writes into the built page and the Worker reads from the page each time. If it cannot be read, `viewer` carries an `error` in place of `version`. After deploying, both scripts check that `/version` reports what they deployed.
 
 ```sh
-scripts/deploy-wizard.sh                   # dev, first time: login, the secret, the Pages project, then each Host
+scripts/deploy-wizard.sh                   # dev, first time: login, the Pages project, then each Host
 scripts/deploy-dev.sh                      # dev, afterwards: run the tests, deploy the Worker, build and upload the Viewer
 scripts/deploy-prod.sh prod-YYYY-MM-DD[.N] # prod: release a pushed tag
 ```
 
-The dev deployment is deployed from the working tree. The prod deployment is released only from a `prod-` tag pushed to origin: the script checks the tag out into a throwaway worktree, runs the tests there, deploys the Worker and the Viewer, and checks that the live Worker's `/version` reports `prod-… (<short sha>)` for both. Rolling back is releasing an earlier tag. The first release creates the Pages project and `SESSION_HMAC_SECRET`.
+The dev deployment is deployed from the working tree. The prod deployment is released only from a `prod-` tag pushed to origin: the script checks the tag out into a throwaway worktree, runs the tests there, deploys the Worker and the Viewer, and checks that the live Worker's `/version` reports `prod-… (<short sha>)` for both. Rolling back is releasing an earlier tag. The first release creates the Pages project.
 
 ```sh
 git tag -a prod-2026-11-05 -m "release" main && git push origin prod-2026-11-05
@@ -178,8 +175,7 @@ scripts/
 
 - `server/wrangler.toml`, `VIEWER_URL`: where the Viewer is served. Join links are built from it.
 - `server/wrangler.toml`, `VIEWER_ORIGINS`: the origins allowed to open `/ws`. Any other `Origin` is refused with 403.
-- `server/.dev.vars` (git-ignored; copy `server/.dev.vars.example`), `SESSION_HMAC_SECRET`: the key that derives ChatGPT's Room ids. Deployed, it is a Worker secret. Without it requests carrying only `x-openai-session` fail; there is no fallback key.
-- `server/wrangler.toml`, `ENCODE_API_URL`, and the secret `ENCODE_API_KEY` (in `server/.dev.vars` locally): the ENCODE clone and its key (ADR 0007). Without the key the clone is off: ENCODE is searched in its igv-data tables alone, links go to the Viewer as given and there is no `query_encode`.
+- `server/wrangler.toml`, `ENCODE_API_URL`, and the secret `ENCODE_API_KEY` (in `server/.dev.vars`, git-ignored, locally; copy `server/.dev.vars.example`): the ENCODE clone and its key (ADR 0007). Without the key the clone is off: ENCODE is searched in its igv-data tables alone, links go to the Viewer as given and there is no `query_encode`.
 - `viewer/.env`, `VITE_SERVER_URL`: the server the Viewer connects to. Locally it is the Viewer's own dev server, which passes `/ws` on to the Worker.
 - `viewer/vite.config.ts`: the dev server's port and its `/ws` pass-through to the local Worker.
 

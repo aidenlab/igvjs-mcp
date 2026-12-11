@@ -5,7 +5,7 @@
 import { describe, it, expect, afterAll } from 'vitest'
 import type { Browser, Page } from 'playwright'
 import type { TrackSummary } from 'igvjs-mcp-viewer/protocol'
-import { callTool, newSession, openViewer } from '../model.ts'
+import { callTool, newRoom, openViewer } from '../model.ts'
 
 const browsers: Browser[] = []
 
@@ -15,7 +15,7 @@ const LINKS_URL = 'https://hgdownload.soe.ucsc.edu/gbdb/hg38/gtex/eQtl/gtexEqtls
 
 /** A new Room with a Viewer in it showing the sequence track, Conservation, Links and Refseq All. */
 async function roomWithViewer(): Promise<{ room: string; page: Page }> {
-  const room = await newSession()
+  const room = await newRoom()
   const { browser, page } = await openViewer(room)
   browsers.push(browser)
   await callTool(room, 'go_to_locus', { locus: 'chr8:127,700,000-127,800,000' })

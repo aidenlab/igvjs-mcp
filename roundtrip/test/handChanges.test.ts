@@ -5,14 +5,14 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { Browser, Page } from 'playwright'
-import { callTool, newSession, openViewer, span } from '../model.ts'
+import { callTool, newRoom, openViewer, span } from '../model.ts'
 
 let browser: Browser
 let page: Page
 let room: string
 
 beforeAll(async () => {
-  room = await newSession()
+  room = await newRoom()
   ;({ browser, page } = await openViewer(room))
 })
 

@@ -118,7 +118,7 @@ Observed on 2026-10-11 with Claude Pro and ChatGPT Plus, before #3 was deployed.
 So:
 
 - ChatGPT desktop has a Side panel a Connector can reach. Both Hosts' web versions open a browser tab.
-- ChatGPT does not echo `mcp-session-id`. Its Room id is derived by HMAC-SHA256 from `x-openai-session` under the `SESSION_HMAC_SECRET` secret, as ADR 0002 already said. With the secret unset those requests fail; there is no fallback key. There is no `join_room` tool.
+- ChatGPT does not echo `mcp-session-id`. Its Room id was then derived by HMAC-SHA256 from `x-openai-session`, as ADR 0002 said; since #26 no header picks a Room, and ChatGPT, like every Host, reaches one only through the `room` argument (ADR 0003). There is no `join_room` tool.
 
 Observed on 2026-10-11 with #3's code, on a local Worker reached through a tunnel:
 
@@ -137,7 +137,7 @@ Seen on 2026-10-11 and 2026-10-12 with the local Worker and Viewer, in Claude de
 - **Adding the Connector.** In Codex mode: Settings → Plugins → Add → Add MCP server, with Name `igv-bot`, Type Streamable HTTP, URL `https://igv-bot-mcp-dev.3dg.io/mcp` (since renamed to `https://igv-mcp-dev.3dg.io/mcp`, #49) and everything else blank. No authentication is asked for. Juicebot is added the same way, so the ChatGPT rows of the first table above were Codex mode. A plain ChatGPT chat is not offered the Connector, and ChatGPT on the web has no place to add it; both are out of v1.
 - **Opening.** Asking for igv-bot shows the Join card and the model replies "Press Open igv-bot on the card." Nothing opens by itself. Pressing "Open igv-bot" opens the Viewer in the Side panel, which reads "Connected · Room …". This is the reverse of Claude desktop, where only the model reaches the Side panel and the button opens Chrome.
 - **Commands.** "go to brca1" and "go to gene myc" each worked from the first call, with no reload of the Viewer and the Room id unchanged.
-- **Room and Conversation.** Three new Conversations got three Rooms. Within a Conversation each tool call arrived in a new MCP session, and the model passed `room` unprompted, so the command reached the Viewer's Room (ADR 0003). The Worker's log now names the Room each tool call acted on and whether it came from `room` or from the MCP session. Not observed: an app restart, and two Conversations open at once.
+- **Room and Conversation.** Three new Conversations got three Rooms. Within a Conversation each tool call arrived in a new MCP session, and the model passed `room` unprompted, so the command reached the Viewer's Room (ADR 0003). The Worker's log now names the Room each tool call acted on. Since #26 that Room always comes from `room`. Not observed: an app restart, and two Conversations open at once.
 - **Headers.** Codex mode echoes `mcp-session-id`. In the first runs its tool calls carried no `x-openai-session`; in a later run they carried both. What makes the difference is not known. A second client, without `x-openai-session`, reads the Join card's resource. Codex also probes the OAuth discovery addresses before most calls and carries on when they are not found.
 - **Left for #16.** In Codex mode the Join card shows Claude desktop's wording ("igv-bot is opening in the panel on the right, which can take half a minute… if Claude then asks…"), which is wrong there. A greeting ("hello igv-bot") was answered with a greeting and did not open igv-bot.
 

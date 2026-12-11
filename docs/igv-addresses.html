@@ -230,8 +230,7 @@ h3 { font: 600 0.95rem var(--sans); margin: 2rem 0 0.25rem; }
 <ul>
   <li><b>geenee’s Room id works here.</b> geenee opens its own Room id in igv’s Worker, so an id from a geenee Card drives the same igv that geenee’s Workspace frames.</li>
   <li><b>Keep a Room alive</b> by leaving its Join link open: while a Viewer is connected, the Worker does not expire the Room.</li>
-  <li><b>The MCP session id is a Room id.</b> On <code>initialize</code> the Worker answers with a new Room id in <code>mcp-session-id</code>, and a Host that sends it back is tied to that Room. A <code>room</code> argument wins over it.</li>
-  <li><b>ChatGPT</b> sends no session id. Its <code>x-openai-session</code> header is turned into a Room id instead.</li>
+  <li><b>Only <code>room</code> names a Room.</b> The <code>mcp-session-id</code> that <code>initialize</code> answers with is opaque, and no header, ChatGPT’s <code>x-openai-session</code> included, picks a Room. A command without <code>room</code> is refused.</li>
   <li><b>Local development</b> runs the Worker on <code>localhost:8787</code> (<code>npm run dev:server</code>) and the Viewer on <code>localhost:5173</code> (<code>npm run dev:viewer</code>), which passes <code>/ws</code> through to the Worker. Secrets go in <code>server/.dev.vars</code>.</li>
 </ul>
 

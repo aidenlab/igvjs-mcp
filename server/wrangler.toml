@@ -39,8 +39,6 @@ ENCODE_API_URL = "https://encode-api.3dg.io"
 
 # Secrets (`wrangler secret put <NAME> --env <env>`, see scripts/deploy-wizard.sh;
 # for `wrangler dev`, in .dev.vars, see .dev.vars.example):
-# SESSION_HMAC_SECRET  - HMAC key deriving Room ids from x-openai-session (ChatGPT);
-#                        unset → those requests fail. There is no fallback key.
 # ENCODE_API_KEY       - the key the ENCODE clone at ENCODE_API_URL is asked under;
 #                        unset → the clone is off: ENCODE is searched in its igv-data
 #                        tables alone, and there is no query_encode tool.
