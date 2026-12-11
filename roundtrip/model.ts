@@ -32,7 +32,7 @@ export async function openNew(args: { genome?: string; locus?: string } = {}) {
   return replyOf(await rpc('tools/call', { name: 'open_viewer', arguments: args }))
 }
 
-/** A new Room, minted by open_viewer as a model's first call gets one, and its id. */
+/** The id of a new Room, minted by open_viewer as a model's first call gets one. */
 export async function newRoom(): Promise<string> {
   return (await openNew()).structuredContent!.room!
 }

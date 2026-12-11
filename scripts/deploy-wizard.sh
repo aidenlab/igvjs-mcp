@@ -185,7 +185,7 @@ finish() {
 # ──────────────────────────────────────────────────────────────────────────
 
 # Deploys the "igv dev" deployment and walks the maintainer through the steps only
-# a person can do: Cloudflare login, the HMAC secret, the Pages project, then
+# a person can do: Cloudflare login, the Pages project, then
 # trying the Connector in each Host (issue #3). The Viewer has no custom domain.
 # Run from anywhere:
 #   scripts/deploy-wizard.sh

@@ -126,7 +126,7 @@ async function handleMcpRequest(request: Request, env: Env): Promise<Response> {
 
     if (!methods.includes('initialize') || !response.ok) return response
     const patched = new Response(response.body, response)
-    // Kept for Hosts that may expect one; it names no Room.
+    // Kept for Hosts that may expect one (ADR 0002). It borrows the Room id's format but names no Room.
     patched.headers.set('mcp-session-id', mintRoomId())
     return patched
   } catch (error) {

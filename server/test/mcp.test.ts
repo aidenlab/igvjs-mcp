@@ -268,8 +268,8 @@ describe('headers never pick a Room: a command reaches one only through room', (
 
   it("echoing initialize's mcp-session-id has no effect on which Room a command reaches", async () => {
     const session = (await initialize()).headers.get('mcp-session-id')!
-    const sessions = await openViewer(session)
-    await join(sessions)
+    const decoy = await openViewer(session)
+    await join(decoy)
     const named = await openViewer('R00MARG010')
     await join(named)
 
@@ -280,7 +280,7 @@ describe('headers never pick a Room: a command reaches one only through room', (
     expect((await callTool('zoom_in', { 'mcp-session-id': session })).content[0].text).toBe(NO_ROOM)
   })
 
-  it('a request carrying x-openai-session succeeds on a Worker with no secret bound', async () => {
+  it('a request carrying x-openai-session is answered normally', async () => {
     const request = new Request<unknown, IncomingRequestCfProperties>('https://igv-bot.test/mcp', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'x-openai-session': 'openai-a' },

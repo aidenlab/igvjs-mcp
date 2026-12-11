@@ -105,7 +105,7 @@ function errorReply(text: string) {
   return { content: [{ type: 'text' as const, text: `Error: ${text}` }], isError: true }
 }
 
-/** The Room a call is for: the one the model names in `room`, the only way a call reaches a Room (ADR 0003). */
+/** The Room a call is for: the one the model names in `room`. */
 function roomFor(room: string | undefined): { roomId: string } | { refusal: ReturnType<typeof errorReply> } {
   // An empty string is an argument left out, not a malformed Room id.
   const asked = given(room)
