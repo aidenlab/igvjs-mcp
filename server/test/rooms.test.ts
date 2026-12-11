@@ -179,9 +179,9 @@ describe('expiry', () => {
     await savedAndLeft('EXP1RY0003')
     await runDurableObjectAlarm(stub('EXP1RY0003'))
 
-    const result = await callTool('zoom_in', { 'mcp-session-id': 'EXP1RY0003' })
+    const result = await callTool('zoom_in', undefined, { room: 'EXP1RY0003' })
 
-    expect(result.content[0].text).toMatch(/^Error: no Viewer is in this MCP session's Room/)
+    expect(result.content[0].text).toMatch(/^Error: no Viewer is in Room EXP1RY0003\./)
   })
 
   it('a Viewer still connected when the time comes keeps its Room and its saved Session, for another 24 hours', async () => {

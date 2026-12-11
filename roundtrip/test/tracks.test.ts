@@ -6,13 +6,13 @@
  */
 import { describe, it, expect, afterAll } from 'vitest'
 import type { Browser } from 'playwright'
-import { callTool, newSession, openViewer, toolReply } from '../model.ts'
+import { callTool, newRoom, openViewer, toolReply } from '../model.ts'
 
 const browsers: Browser[] = []
 
 /** A new Room with a Viewer in it, at a locus small enough for igv.js to draw quickly. */
 async function roomWithViewer() {
-  const room = await newSession()
+  const room = await newRoom()
   const { browser } = await openViewer(room)
   browsers.push(browser)
   await callTool(room, 'go_to_locus', { locus: 'chr8:127,735,434-127,742,951' })

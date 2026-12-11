@@ -139,7 +139,7 @@ describe('search_catalogues given no genome', () => {
   it.each(['', '  '])('given as %j, does the same', async (genome) => {
     await roomShowing('SEARCH0002', 'mm10')
 
-    const result = await callTool('search_catalogues', { 'mcp-session-id': 'SEARCH0002' }, { genome, target: 'CTCF' })
+    const result = await callTool('search_catalogues', undefined, { genome, target: 'CTCF', room: 'SEARCH0002' })
 
     expect(accessionsIn(result)).toEqual(['ENCFF001AAA', 'ENCFF002AAA'])
   })
@@ -150,15 +150,6 @@ describe('search_catalogues given no genome', () => {
     expect(result.isError).toBe(true)
     expect(result.content[0].text).toBe(
       'Error: it is not known which genome igv-bot is showing in Room SEARCH0003: no Viewer has reported from it. Pass genome, or open igv-bot with open_viewer and search again.',
-    )
-  })
-
-  it("in an MCP session's Room no Viewer has reported from, says to pass room as well, as a command without a Viewer does", async () => {
-    const result = await callTool('search_catalogues', { 'mcp-session-id': 'SEARCH0006' }, { text: 'CTCF' })
-
-    expect(result.isError).toBe(true)
-    expect(result.content[0].text).toBe(
-      "Error: it is not known which genome igv-bot is showing: no Viewer has reported from this MCP session's Room. If igv-bot is already open, call again with room set to the Room id from the reply of open_viewer. Otherwise pass genome, or open igv-bot with open_viewer and search again.",
     )
   })
 

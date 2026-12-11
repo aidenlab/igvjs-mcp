@@ -8,9 +8,8 @@
 #   scripts/deploy-dev.sh worker    # the Worker only
 #   scripts/deploy-dev.sh viewer    # the Viewer only
 #
-# First time on an account, run scripts/deploy-wizard.sh instead: it logs in,
-# sets the SESSION_HMAC_SECRET secret and creates the Pages project, calling this
-# script along the way.
+# First time on an account, run scripts/deploy-wizard.sh instead: it logs in and
+# creates the Pages project, calling this script along the way.
 #
 # What is deployed is reported at the Worker's GET /version as "<branch> (<short sha>)"
 # or "<tag> (<short sha>)" from scripts/version.mjs: the Worker's own version (also its

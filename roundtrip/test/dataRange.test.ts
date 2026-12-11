@@ -6,7 +6,7 @@
 import { describe, it, expect, afterAll } from 'vitest'
 import type { Browser, Page } from 'playwright'
 import type { TrackSummary } from 'igvjs-mcp-viewer/protocol'
-import { callTool, newSession, openViewer, showControls } from '../model.ts'
+import { callTool, newRoom, openViewer, showControls } from '../model.ts'
 
 const browsers: Browser[] = []
 
@@ -15,7 +15,7 @@ const PHASTCONS_URL = 'https://hgdownload.soe.ucsc.edu/goldenPath/hg38/phastCons
 
 /** A new Room with a Viewer in it showing the sequence track, the wig tracks named, and Refseq All. */
 async function roomWithViewer(wigs: Array<{ url: string; name: string }> = [{ url: PHYLOP_URL, name: 'Conservation' }]): Promise<{ room: string; page: Page }> {
-  const room = await newSession()
+  const room = await newRoom()
   const { browser, page } = await openViewer(room)
   browsers.push(browser)
   await callTool(room, 'go_to_locus', { locus: 'chr8:127,735,434-127,742,951' })

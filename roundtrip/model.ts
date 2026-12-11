@@ -14,29 +14,32 @@ interface ToolResult {
 }
 
 let rpcId = 0
-async function rpc(method: string, params: object, room?: string) {
+async function rpc(method: string, params: object) {
   const res = await fetch(`${SERVER_URL}/mcp`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json, text/event-stream',
-      ...(room ? { 'mcp-session-id': room } : {}),
-    },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
     body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }),
   })
-  return { headers: res.headers, body: (await res.json()) as { result: ToolResult } }
+  return (await res.json()) as { result: ToolResult }
 }
 
-/** Starts an MCP session as a Host would and gives its id, which is the id of the session's Room. */
-export async function newSession(): Promise<string> {
-  const initialized = await rpc('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'roundtrip', version: '0' } })
-  return initialized.headers.get('mcp-session-id')!
-}
-
-/** A tool reply as it comes: its text, whether it is an error, and its structured content. */
-export async function toolReply(room: string, name: string, args: object = {}) {
-  const { result } = (await rpc('tools/call', { name, arguments: args }, room)).body
+function replyOf({ result }: { result: ToolResult }) {
   return { text: result.content[0].text, isError: result.isError === true, structuredContent: result.structuredContent }
+}
+
+/** A model's first open_viewer, with no room: igv-bot opens in a new Room, on `args`' genome and locus if given. */
+export async function openNew(args: { genome?: string; locus?: string } = {}) {
+  return replyOf(await rpc('tools/call', { name: 'open_viewer', arguments: args }))
+}
+
+/** A new Room, minted by open_viewer as a model's first call gets one, and its id. */
+export async function newRoom(): Promise<string> {
+  return (await openNew()).structuredContent!.room!
+}
+
+/** A tool reply as it comes: its text, whether it is an error, and its structured content. The Room is named by the room argument, as a model names it. */
+export async function toolReply(room: string, name: string, args: object = {}) {
+  return replyOf(await rpc('tools/call', { name, arguments: { ...args, room } }))
 }
 
 /** A tool reply, with the Session summary it carries read out of its text. */

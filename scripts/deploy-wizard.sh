@@ -234,7 +234,7 @@ observe() {
 # Capture before matching: under pipefail, grep -q exiting early can fail the pipe.
 secret_is_set() { local out; out=$(worker_wrangler secret list 2>/dev/null || true); [[ "$out" == *"\"$1\""* ]]; }
 
-# initialize HEADER... prints the mcp-session-id (the Room id) the server answers with.
+# initialize HEADER... prints the mcp-session-id the server answers with: opaque, and no Room's.
 initialize() {
   local args=() h
   for h in "$@"; do args+=(-H "$h"); done
@@ -265,7 +265,7 @@ stage "Before you start"
 say "This deploys the Worker '$WORKER_NAME' to $BASE_URL and the Viewer to"
 say "$VIEWER_URL (Pages project '$PAGES_PROJECT'), then tries the Connector in"
 say "Claude and ChatGPT. Nothing else on the account is touched."
-note "Needs: npm install done at the repo root; curl; openssl; a Cloudflare account"
+note "Needs: npm install done at the repo root; curl; a Cloudflare account"
 note "that owns the 3dg.io zone; Claude and ChatGPT accounts that can add a custom connector."
 printf '\n'
 confirm "Go ahead on those terms?" || { say "Stopped. Nothing changed."; exit 0; }
@@ -289,7 +289,6 @@ fi
 stage "Deploy the Worker"
 say "Runs the tests, then 'wrangler deploy --env dev' in server/. Wrangler attaches the"
 say "custom domain ${BASE_URL#https://} and creates its DNS record."
-note "Until the next stage sets the secret, ChatGPT's requests are refused; there is no fallback key."
 if confirm "Deploy the Worker now?"; then
   "$REPO_ROOT/scripts/deploy-dev.sh" worker
 else
@@ -298,17 +297,7 @@ fi
 pause
 
 # ──────────────────────────────────────────────────────────────────────────
-stage "Secret: SESSION_HMAC_SECRET"
-say "Keys the Room ids derived from ChatGPT's x-openai-session. Without it that path fails."
-if secret_is_set SESSION_HMAC_SECRET; then
-  note "Already set. Changing it moves every ChatGPT Conversation to a new Room."
-  if confirm "Rotate it anyway?"; then
-    openssl rand -hex 32 | worker_wrangler secret put SESSION_HMAC_SECRET
-  fi
-else
-  say "Generating 32 random bytes and storing them; nobody needs to see the value."
-  openssl rand -hex 32 | worker_wrangler secret put SESSION_HMAC_SECRET
-fi
+stage "Secret: ENCODE_API_KEY"
 if secret_is_set ENCODE_API_KEY; then
   note "ENCODE_API_KEY is set: ENCODE is searched in its clone first."
 else
@@ -320,18 +309,11 @@ pause
 # ──────────────────────────────────────────────────────────────────────────
 stage "Check the deployed server"
 say "Probing $MCP_URL (a new custom domain can take a minute to get its certificate)."
-room=$(initialize)
-if [[ "$room" =~ ^[0-9A-HJKMNP-TV-Z]{10}$ ]]; then
-  auto "/mcp initialize answers on ${BASE_URL#https://} with a Room id" ok
+session_id=$(initialize)
+if [[ -n "$session_id" ]]; then
+  auto "/mcp initialize answers on ${BASE_URL#https://} with an mcp-session-id" ok
 else
-  auto "/mcp initialize answers on ${BASE_URL#https://} with a Room id" "got '${room}'"
-fi
-a1=$(initialize 'x-openai-session: deploy-wizard-a'); a2=$(initialize 'x-openai-session: deploy-wizard-a')
-b=$(initialize 'x-openai-session: deploy-wizard-b')
-if [[ "$a1" =~ ^[0-9A-HJKMNP-TV-Z]{10}$ && "$a1" == "$a2" && "$a1" != "$b" ]]; then
-  auto "x-openai-session derives a stable Room id (the secret is set)" ok
-else
-  auto "x-openai-session derives a stable Room id (the secret is set)" "got '$a1', '$a2', '$b'"
+  auto "/mcp initialize answers on ${BASE_URL#https://} with an mcp-session-id" "got none"
 fi
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$MCP_URL" || true)
 if [[ "$code" == 405 ]]; then auto "GET /mcp is refused (405)" ok; else auto "GET /mcp is refused (405)" "got $code"; fi

@@ -5,7 +5,7 @@
 import { describe, it, expect, afterAll } from 'vitest'
 import type { Browser, Page } from 'playwright'
 import type { TrackSummary } from 'igvjs-mcp-viewer/protocol'
-import { callTool, newSession, openViewer } from '../model.ts'
+import { callTool, newRoom, openViewer } from '../model.ts'
 
 const browsers: Browser[] = []
 
@@ -20,7 +20,7 @@ const VCF_URL = 'https://raw.githubusercontent.com/igvteam/igv.js/761dee6e5a7ba6
 
 /** A new Room with a Viewer in it showing the sequence track, Conservation, the track given, and Refseq All. */
 async function roomWithViewer(track: { url: string; name: string }): Promise<{ room: string; page: Page }> {
-  const room = await newSession()
+  const room = await newRoom()
   const { browser, page } = await openViewer(room)
   browsers.push(browser)
   await callTool(room, 'go_to_locus', { locus: 'chr8:127,736,000-127,736,600' })

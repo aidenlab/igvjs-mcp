@@ -17,8 +17,6 @@ import type { CommandDelivery } from './room.ts'
 import { mintRoomId, parseRoomId } from './roomId.ts'
 
 export interface ToolDeps {
-  /** The Room this MCP session is bound to, or null when the request carries no usable session id. A command without a `room` argument acts on it; open_viewer never does. */
-  roomId: string | null
   /** The Viewer's address; a Join link is this URL carrying `?room=`. */
   viewerUrl: string
   /** Pushes a command to the Viewers in a Room and waits for the first ack. */
@@ -48,8 +46,8 @@ export const SERVER_INSTRUCTIONS =
   'When a tool changes igv-bot, confirm it in a few words, from the Session summary of the reply: for example "Done: Conservation is now 120 pixels high." When a reply begins with "Note:", the request was carried out other than as asked, such as a height that stopped at a limit or a value already set: tell the person in one sentence of your own what was done and why, without quoting the note. Otherwise do not explain what a tool did or how: the person sees igv-bot change beside the conversation.'
 
 /**
- * Every tool takes the Room id back from the model: a Host may move a
- * Conversation to another MCP session, whose own Room is empty (ADR 0003).
+ * Every tool takes the Room id back from the model: it is the only way a call
+ * reaches a Room (ADR 0003).
  */
 const ROOM_ARGUMENT = z
   .string()
@@ -107,21 +105,21 @@ function errorReply(text: string) {
   return { content: [{ type: 'text' as const, text: `Error: ${text}` }], isError: true }
 }
 
-/** The Room a command is for: the one the model names, or else the MCP session's. */
-function roomFor(room: string | undefined, sessionRoomId: string | null): { roomId: string; named: boolean } | { refusal: ReturnType<typeof errorReply> } {
+/** The Room a call is for: the one the model names in `room`, the only way a call reaches a Room (ADR 0003). */
+function roomFor(room: string | undefined): { roomId: string } | { refusal: ReturnType<typeof errorReply> } {
   // An empty string is an argument left out, not a malformed Room id.
-  if (room === undefined || room.trim() === '') {
-    if (sessionRoomId) return { roomId: sessionRoomId, named: false }
-    return { refusal: errorReply('this MCP session has no Room. Reconnect the igv-bot Connector and try again.') }
+  const asked = given(room)
+  if (asked === undefined) {
+    return { refusal: errorReply('no Room was named. Pass room, the Room id from the reply of open_viewer. If igv-bot is not open yet, call open_viewer first.') }
   }
-  const roomId = parseRoomId(room)
-  if (roomId) return { roomId, named: true }
+  const roomId = parseRoomId(asked)
+  if (roomId) return { roomId }
   return { refusal: errorReply(`"${room}" is not a Room id. Pass the Room id from the reply of open_viewer.`) }
 }
 
-/** One log line per tool call: which Room it acted on and how that Room was chosen, so a run can be read back from the Worker's log. */
-function logRoom(tool: string, target: { roomId: string; named: boolean }, outcome?: string): void {
-  console.log(`[mcp] ${tool} | Room ${target.roomId} from ${target.named ? 'the room argument' : 'the MCP session'}${outcome ? ` | ${outcome}` : ''}`)
+/** One log line per tool call: which Room it acted on, so a run can be read back from the Worker's log. */
+function logRoom(tool: string, roomId: string, outcome?: string): void {
+  console.log(`[mcp] ${tool} | Room ${roomId}${outcome ? ` | ${outcome}` : ''}`)
 }
 
 function withSummary(text: string, summary: SessionSummary): string {
@@ -136,7 +134,7 @@ function joinLinkFor(viewerUrl: string, roomId: string): string {
 
 export function registerTools(
   mcpServer: McpServer,
-  { roomId: sessionRoomId, viewerUrl, sendCommand, renewRoom, startRoomOn, readSummary, listGenomes, listCatalogueTables, encodeClone }: ToolDeps,
+  { viewerUrl, sendCommand, renewRoom, startRoomOn, readSummary, listGenomes, listCatalogueTables, encodeClone }: ToolDeps,
 ): void {
   mcpServer.registerResource(
     'igv-bot Join card',
@@ -168,8 +166,7 @@ export function registerTools(
         const found = askedGenome ? await lookUpGenome(askedGenome, listGenomes) : { id: DEFAULT_GENOME }
         if ('unavailable' in found) return errorReply(`${found.unavailable} igv-bot was not opened.`)
         // This is the first open_viewer of a Conversation, and a Conversation
-        // gets a Room of its own: an MCP session may be shared by several, and
-        // its Room would hand one the Session another saved.
+        // gets a Room of its own.
         roomId = mintRoomId()
         console.log(`[mcp] open_viewer | new Room ${roomId}`)
         if (starting) {
@@ -179,7 +176,7 @@ export function registerTools(
           opensOn = `\n\nigv-bot is set to open on ${found.id}${askedLocus ? ` at ${askedLocus}. A locus igv.js does not recognise leaves it on the genome's default view` : ''}.`
         }
       } else {
-        const target = roomFor(room, sessionRoomId)
+        const target = roomFor(room)
         if ('refusal' in target) return target.refusal
         // A Room that was opened before has a Session of its own, and maybe a
         // Viewer showing it: a genome or locus here would take its place.
@@ -188,7 +185,7 @@ export function registerTools(
             `genome and locus are for opening a new igv-bot, and Room ${target.roomId} was already opened. To get that igv-bot back, call open_viewer with room alone, then use change_genome, go_to_locus or go_to_gene. To open a new igv-bot on that genome and locus, call open_viewer without room.`,
           )
         }
-        logRoom('open_viewer', target)
+        logRoom('open_viewer', target.roomId)
         roomId = target.roomId
         // The Room may have expired since the model was given its id.
         await renewRoom(roomId)
@@ -217,12 +214,12 @@ export function registerTools(
       tool.name,
       { title: tool.title, description: tool.description, inputSchema: { ...tool.inputSchema, room: ROOM_ARGUMENT } },
       async ({ room, ...args }: { room?: string } & Record<string, unknown>) => {
-        const target = roomFor(room, sessionRoomId)
+        const target = roomFor(room)
         if ('refusal' in target) return target.refusal
         if (tool.genomeArgument) {
           const genome = await lookUpGenome(String(args[tool.genomeArgument]), listGenomes)
           if ('unavailable' in genome) {
-            logRoom(tool.name, target, 'genome unavailable')
+            logRoom(tool.name, target.roomId, 'genome unavailable')
             return errorReply(`${genome.unavailable} igv-bot was left as it was.`)
           }
           args[tool.genomeArgument] = genome.id
@@ -231,14 +228,10 @@ export function registerTools(
           args[tool.encodeLinksArgument] = await withS3Links(args[tool.encodeLinksArgument] as Array<{ url: string }>, encodeClone)
         }
         const delivery = await sendCommand(target.roomId, { type: tool.commandType, ...args } as Command)
-        logRoom(tool.name, target, delivery.status)
+        logRoom(tool.name, target.roomId, delivery.status)
         switch (delivery.status) {
           case 'no-viewer':
-            return errorReply(
-              target.named
-                ? `no Viewer is in Room ${target.roomId}. Call open_viewer with this room and open its Join link, then try again.`
-                : "no Viewer is in this MCP session's Room. If igv-bot is already open, call again with room set to the Room id from the reply of open_viewer. Otherwise open igv-bot with open_viewer, then try again.",
-            )
+            return errorReply(`no Viewer is in Room ${target.roomId}. Call open_viewer with this room and open its Join link, then try again.`)
           case 'unconfirmed': {
             const unconfirmed = `Sent, unconfirmed: the Viewer did not answer in time, so it is not known whether ${tool.name} was applied.`
             const { lastSummary } = delivery
@@ -275,13 +268,13 @@ export function registerTools(
     },
     async ({ room, genome, ...query }) => {
       // A search that names its genome needs no Room, but is given the Session summary of one that is there.
-      let from: { roomId: string; named: boolean } | undefined
+      let from: string | undefined
       let summary: SessionSummary | undefined
-      if (given(room) !== undefined || sessionRoomId) {
-        const target = roomFor(room, sessionRoomId)
+      if (given(room) !== undefined) {
+        const target = roomFor(room)
         if ('refusal' in target) return target.refusal
-        from = target
-        summary = await readSummary(target.roomId)
+        from = target.roomId
+        summary = await readSummary(from)
       }
       const askedGenome = given(genome)
       let searched: string
@@ -293,11 +286,7 @@ export function registerTools(
         searched = summary.genome
       } else if (from) {
         logRoom('search_catalogues', from, 'no genome known')
-        return errorReply(
-          from.named
-            ? `it is not known which genome igv-bot is showing in Room ${from.roomId}: no Viewer has reported from it. Pass genome, or open igv-bot with open_viewer and search again.`
-            : "it is not known which genome igv-bot is showing: no Viewer has reported from this MCP session's Room. If igv-bot is already open, call again with room set to the Room id from the reply of open_viewer. Otherwise pass genome, or open igv-bot with open_viewer and search again.",
-        )
+        return errorReply(`it is not known which genome igv-bot is showing in Room ${from}: no Viewer has reported from it. Pass genome, or open igv-bot with open_viewer and search again.`)
       } else {
         return errorReply('no genome was given and there is no Room to read one from. Pass genome, or pass room.')
       }

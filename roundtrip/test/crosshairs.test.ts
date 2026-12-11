@@ -5,13 +5,13 @@
  */
 import { describe, it, expect, afterAll } from 'vitest'
 import type { Browser, Page } from 'playwright'
-import { callTool, newSession, openViewer, showControls } from '../model.ts'
+import { callTool, newRoom, openViewer, showControls } from '../model.ts'
 
 const browsers: Browser[] = []
 
 /** A new Room with a Viewer in it, at `locus`: one locus unless another is given. */
 async function roomWithViewer(locus = 'chr8:127,735,434-127,742,951') {
-  const room = await newSession()
+  const room = await newRoom()
   const { browser, page } = await openViewer(room)
   browsers.push(browser)
   await callTool(room, 'go_to_locus', { locus })

@@ -16,7 +16,7 @@ afterEach(closeViewers)
 const ROOM_ID = /^[0-9A-HJKMNP-TV-Z]{10}$/ // Crockford base32: no I, L, O, U
 
 describe('initialize', () => {
-  it('answers as igv-bot with an mcp-session-id that is a freshly minted Room id', async () => {
+  it('answers as igv-bot with an mcp-session-id, freshly minted each time', async () => {
     const first = await initialize()
     const second = await initialize()
 
@@ -51,7 +51,7 @@ function roomOf(result: ToolResult): string {
 
 describe('open_viewer', () => {
   it('without a room, returns the Join link for a new Room, as text and as a resource link', async () => {
-    const result = await callTool('open_viewer', { 'mcp-session-id': '7ZQH4M2K9X' })
+    const result = await callTool('open_viewer')
 
     const room = roomOf(result)
     expect(room).toMatch(ROOM_ID)
@@ -62,7 +62,7 @@ describe('open_viewer', () => {
     expect(result.content[1]).toMatchObject({ type: 'resource_link', uri: joinLink, name: 'Open igv-bot', mimeType: 'text/html' })
   })
 
-  it("a new Conversation gets a Room of its own: two calls without a room in one MCP session name two Rooms, neither the session's", async () => {
+  it("a new Conversation gets a Room of its own: two calls without a room in one MCP session name two Rooms, neither the session id", async () => {
     const session = (await initialize()).headers.get('mcp-session-id')!
 
     const first = roomOf(await callTool('open_viewer', { 'mcp-session-id': session }))
@@ -75,7 +75,7 @@ describe('open_viewer', () => {
   it('tells the model to use only the built-in browser, reply briefly and not repeat the link or Room id', async () => {
     const res = await rpc('tools/list', {})
     const { result } = await res.json<{ result: { tools: Array<{ description: string }> } }>()
-    const reply = (await callTool('open_viewer', { 'mcp-session-id': '7ZQH4M2K9X' })).content[0].text!
+    const reply = (await callTool('open_viewer')).content[0].text!
 
     for (const wording of [result.tools[0].description, reply]) {
       expect(wording).toMatch(/built-in browser/)
@@ -97,8 +97,8 @@ describe('open_viewer', () => {
     expect(reply.match(/265EDDEXA6/g)).toHaveLength(2) // there and in the Join link
   })
 
-  it("given a room, returns the Join link for that Room, not the session's", async () => {
-    const result = await callTool('open_viewer', { 'mcp-session-id': '7ZQH4M2K9X' }, { room: ' 265eddexa6 ' })
+  it('given a room, returns the Join link for that Room', async () => {
+    const result = await callTool('open_viewer', undefined, { room: ' 265eddexa6 ' })
 
     const joinLink = 'http://localhost:5173/?room=265EDDEXA6'
     expect(result.content[0].text).toContain(`\n${joinLink}\n`)
@@ -107,14 +107,13 @@ describe('open_viewer', () => {
   })
 
   it.each(['', '  '])('given an empty room (%j), returns the Join link for a new Room', async (room) => {
-    const result = await callTool('open_viewer', { 'mcp-session-id': '7ZQH4M2K9X' }, { room })
+    const result = await callTool('open_viewer', undefined, { room })
 
     expect(roomOf(result)).toMatch(ROOM_ID)
-    expect(roomOf(result)).not.toBe('7ZQH4M2K9X')
   })
 
   it('given a room that is not a Room id, replies with an error and no link', async () => {
-    const result = await callTool('open_viewer', { 'mcp-session-id': '7ZQH4M2K9X' }, { room: 'nope' })
+    const result = await callTool('open_viewer', undefined, { room: 'nope' })
 
     expect(result.isError).toBe(true)
     expect(result.content).toHaveLength(1)
@@ -239,68 +238,58 @@ describe('the tools the Connector lists', () => {
   })
 })
 
-describe("ChatGPT's path: x-openai-session and no mcp-session-id", () => {
-  it('binds the same Room every time, and a different one per value', async () => {
-    const a1 = (await initialize({ 'x-openai-session': 'openai-a' })).headers.get('mcp-session-id')
-    const a2 = (await initialize({ 'x-openai-session': 'openai-a' })).headers.get('mcp-session-id')
-    const b = (await initialize({ 'x-openai-session': 'openai-b' })).headers.get('mcp-session-id')
+describe('headers never pick a Room: a command reaches one only through room', () => {
+  const NO_ROOM = 'Error: no Room was named. Pass room, the Room id from the reply of open_viewer. If igv-bot is not open yet, call open_viewer first.'
 
-    expect(a1).toMatch(ROOM_ID)
-    expect(a2).toBe(a1)
-    expect(b).not.toBe(a1)
-  })
-
-  it('the Room id is not the raw header value', async () => {
-    const raw = 'ABCDEFGHJK' // itself shaped like a Room id
-    expect((await initialize({ 'x-openai-session': raw })).headers.get('mcp-session-id')).not.toBe(raw)
-  })
-
-  it('a command carrying only x-openai-session and no room goes to the Room derived from it', async () => {
-    const room = (await initialize({ 'x-openai-session': 'openai-c' })).headers.get('mcp-session-id')!
-    const viewer = await openViewer(room)
-    await join(viewer)
-
-    const reply = callTool('zoom_in', { 'x-openai-session': 'openai-c' })
-
-    expect(await viewer.next()).toMatchObject({ type: MessageType.COMMAND, command: { type: 'zoom_in' } })
-    await reply
-  })
-
-  it('mcp-session-id is used when the Host sends it', async () => {
+  it.each([
+    ['no headers', undefined],
+    ['mcp-session-id only', { 'mcp-session-id': '7ZQH4M2K9X' }],
+    ['x-openai-session only', { 'x-openai-session': 'openai-a' }],
+    ['both', { 'mcp-session-id': '7ZQH4M2K9X', 'x-openai-session': 'openai-a' }],
+  ])('a command without room, with %s, gets the one error that says to pass room or open igv-bot', async (_, headers) => {
     const viewer = await openViewer('7ZQH4M2K9X')
     await join(viewer)
 
-    const reply = callTool('zoom_in', { 'mcp-session-id': '7ZQH4M2K9X', 'x-openai-session': 'openai-d' })
+    const result = await callTool('zoom_in', headers)
+
+    expect(result.isError).toBe(true)
+    expect(result.content).toEqual([{ type: 'text', text: NO_ROOM }])
+  })
+
+  it('a command with room works in a request carrying neither header', async () => {
+    const viewer = await openViewer('R00MARG009')
+    await join(viewer)
+
+    const reply = callTool('zoom_in', undefined, { room: 'R00MARG009' })
 
     expect(await viewer.next()).toMatchObject({ type: MessageType.COMMAND, command: { type: 'zoom_in' } })
     await reply
   })
 
-  /** open_viewer on a Worker deployed without the secret. */
-  function openViewerWithoutSecret(id: number, headers: Record<string, string>) {
-    const { SESSION_HMAC_SECRET: _, ...envWithoutSecret } = env
-    const request = new Request<unknown, IncomingRequestCfProperties>('https://igv-bot.test/mcp', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers },
-      body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'open_viewer', arguments: {} } }),
-    })
-    return worker.fetch(request, envWithoutSecret as Env)
-  }
+  it("echoing initialize's mcp-session-id has no effect on which Room a command reaches", async () => {
+    const session = (await initialize()).headers.get('mcp-session-id')!
+    const sessions = await openViewer(session)
+    await join(sessions)
+    const named = await openViewer('R00MARG010')
+    await join(named)
 
-  it('without SESSION_HMAC_SECRET the request fails; there is no fallback key', async () => {
-    const res = await openViewerWithoutSecret(7, { 'x-openai-session': 'openai-a' })
+    const reply = callTool('zoom_in', { 'mcp-session-id': session }, { room: 'R00MARG010' })
 
-    expect(res.status).toBe(500)
-    expect(res.headers.get('mcp-session-id')).toBeNull()
-    expect(await res.json()).toEqual({
-      jsonrpc: '2.0',
-      error: { code: -32603, message: 'Server misconfigured: SESSION_HMAC_SECRET is not set' },
-      id: 7,
-    })
+    expect(await named.next()).toMatchObject({ type: MessageType.COMMAND, command: { type: 'zoom_in' } })
+    await reply
+    expect((await callTool('zoom_in', { 'mcp-session-id': session })).content[0].text).toBe(NO_ROOM)
   })
 
-  it('without the secret, a Host that echoes mcp-session-id is unaffected', async () => {
-    expect((await openViewerWithoutSecret(8, { 'mcp-session-id': '7ZQH4M2K9X' })).status).toBe(200)
+  it('a request carrying x-openai-session succeeds on a Worker with no secret bound', async () => {
+    const request = new Request<unknown, IncomingRequestCfProperties>('https://igv-bot.test/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'x-openai-session': 'openai-a' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'open_viewer', arguments: {} } }),
+    })
+    const res = await worker.fetch(request, env)
+
+    expect(res.status).toBe(200)
+    expect((await res.json<{ result: ToolResult }>()).result.isError).toBeFalsy()
   })
 })
 

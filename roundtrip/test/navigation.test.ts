@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import type { Browser } from 'playwright'
-import { callTool, newSession, openViewer, span } from '../model.ts'
+import { callTool, newRoom, openViewer, span } from '../model.ts'
 
 /** The width in base pairs of a locus such as "chr8:127,735,434-127,742,951". */
 function width(locus: string): number {
@@ -17,7 +17,7 @@ let browser: Browser
 let room: string
 
 beforeAll(async () => {
-  room = await newSession()
+  room = await newRoom()
   ;({ browser } = await openViewer(room))
 })
 
@@ -62,7 +62,7 @@ describe('navigation, round trip', () => {
   })
 
   it('a command from another MCP session reaches the Viewer when it carries the Room id', async () => {
-    const otherRoom = await newSession()
+    const otherRoom = await newRoom()
     expect(otherRoom).not.toBe(room)
 
     const reply = await callTool(otherRoom, 'go_to_locus', { locus: 'chr2:5,000,001-5,002,000', room })

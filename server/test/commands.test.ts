@@ -39,7 +39,7 @@ describe('a command tool with a Viewer in the Room', () => {
   it('reaches the Viewer as one command with a request id, and the ack becomes the reply', async () => {
     const viewer = await joinedViewer('C0MMAND001')
 
-    const reply = callTool('go_to_locus', { 'mcp-session-id': 'C0MMAND001' }, { locus: 'chr8:127,735,434-127,742,951' })
+    const reply = callTool('go_to_locus', undefined, { locus: 'chr8:127,735,434-127,742,951', room: 'C0MMAND001' })
     const message = await nextCommand(viewer)
     expect(message.command).toEqual({ type: 'go_to_locus', locus: 'chr8:127,735,434-127,742,951' })
     expect(message.id).toEqual(expect.any(String))
@@ -109,7 +109,7 @@ describe('a command tool with a Viewer in the Room', () => {
   ])('%s reaches the Viewer as its command and replies with the Session summary', async (tool, args, command) => {
     const viewer = await joinedViewer('C0MMAND002')
 
-    const reply = callTool(tool, { 'mcp-session-id': 'C0MMAND002' }, args)
+    const reply = callTool(tool, undefined, { ...args, room: 'C0MMAND002' })
     const message = await nextCommand(viewer)
     expect(message.command).toEqual(command)
     viewer.send({ type: MessageType.ACK, id: message.id, ok: true, summary: SUMMARY })
@@ -120,7 +120,7 @@ describe('a command tool with a Viewer in the Room', () => {
   it("an ack that is not ok becomes an error reply carrying igv.js's own message and the Session summary", async () => {
     const viewer = await joinedViewer('C0MMAND003')
 
-    const reply = callTool('go_to_gene', { 'mcp-session-id': 'C0MMAND003' }, { gene: 'NOTAGENE' })
+    const reply = callTool('go_to_gene', undefined, { gene: 'NOTAGENE', room: 'C0MMAND003' })
     const { id } = await nextCommand(viewer)
     viewer.send({ type: MessageType.ACK, id, ok: false, error: 'Unrecognized locus: NOTAGENE', summary: SUMMARY })
 
@@ -134,7 +134,7 @@ describe('a command tool with a Viewer in the Room', () => {
     const viewer = await joinedViewer('C0MMAND006')
     const shareableUrl = 'https://igv.org/app/?sessionURL=blob:7ZQH4M2K9X.abc_def-'
 
-    const reply = callTool('get_shareable_url', { 'mcp-session-id': 'C0MMAND006' })
+    const reply = callTool('get_shareable_url', undefined, { room: 'C0MMAND006' })
     const message = await nextCommand(viewer)
     expect(message.command).toEqual({ type: 'get_shareable_url' })
     viewer.send({ type: MessageType.ACK, id: message.id, ok: true, summary: SUMMARY, shareableUrl })
@@ -149,7 +149,7 @@ describe('a command tool with a Viewer in the Room', () => {
     const viewer = await joinedViewer('C0MMAND007')
     const note = '"Refseq Genes" stopped at 1000 pixels: no track is made taller than that.'
 
-    const reply = callTool('set_track_height', { 'mcp-session-id': 'C0MMAND007' }, { height: 'taller', all: true })
+    const reply = callTool('set_track_height', undefined, { height: 'taller', all: true, room: 'C0MMAND007' })
     const { id } = await nextCommand(viewer)
     viewer.send({ type: MessageType.ACK, id, ok: true, summary: SUMMARY, note })
 
@@ -163,7 +163,7 @@ describe('a command tool with a Viewer in the Room', () => {
     const first = await joinedViewer('C0MMAND004')
     const second = await joinedViewer('C0MMAND004')
 
-    const reply = callTool('zoom_in', { 'mcp-session-id': 'C0MMAND004' })
+    const reply = callTool('zoom_in', undefined, { room: 'C0MMAND004' })
     const toFirst = await nextCommand(first)
     const toSecond = await nextCommand(second)
     expect(toSecond).toEqual(toFirst)
@@ -177,7 +177,7 @@ describe('a command tool with a Viewer in the Room', () => {
     const viewer = await joinedViewer('C0MMAND005')
 
     const sent = Date.now()
-    const reply = callTool('zoom_out', { 'mcp-session-id': 'C0MMAND005' })
+    const reply = callTool('zoom_out', undefined, { room: 'C0MMAND005' })
     await nextCommand(viewer)
     const result = await reply
 
@@ -201,7 +201,7 @@ describe('the Session summary a Viewer sends after a change made by hand', () =>
     viewer.send({ type: MessageType.SESSION, session: {}, summary: SUMMARY })
     viewer.send({ type: MessageType.SESSION, session: {}, summary: PANNED })
 
-    const reply = callTool('zoom_in', { 'mcp-session-id': 'SVMMARY001' })
+    const reply = callTool('zoom_in', undefined, { room: 'SVMMARY001' })
     await nextCommand(viewer)
     const result = await reply
 
@@ -220,7 +220,7 @@ describe('the Session summary a Viewer sends after a change made by hand', () =>
     closeViewers()
 
     const second = await joinedViewer('SVMMARY002')
-    const reply = callTool('zoom_in', { 'mcp-session-id': 'SVMMARY002' })
+    const reply = callTool('zoom_in', undefined, { room: 'SVMMARY002' })
     await nextCommand(second)
 
     expect(summaryIn((await reply).content[0].text!)).toEqual(PANNED)
@@ -229,11 +229,11 @@ describe('the Session summary a Viewer sends after a change made by hand', () =>
   it("gives way to the summary of a later ack", async () => {
     const viewer = await joinedViewer('SVMMARY003')
     viewer.send({ type: MessageType.SESSION, session: {}, summary: PANNED })
-    const acked = callTool('go_to_locus', { 'mcp-session-id': 'SVMMARY003' }, { locus: 'chr8:127,735,434-127,742,951' })
+    const acked = callTool('go_to_locus', undefined, { locus: 'chr8:127,735,434-127,742,951', room: 'SVMMARY003' })
     viewer.send({ type: MessageType.ACK, id: (await nextCommand(viewer)).id, ok: true, summary: SUMMARY })
     await acked
 
-    const reply = callTool('zoom_in', { 'mcp-session-id': 'SVMMARY003' })
+    const reply = callTool('zoom_in', undefined, { room: 'SVMMARY003' })
     await nextCommand(viewer)
 
     expect(summaryIn((await reply).content[0].text!)).toEqual(SUMMARY)
@@ -241,10 +241,10 @@ describe('the Session summary a Viewer sends after a change made by hand', () =>
 })
 
 describe('a command tool given a room', () => {
-  it("reaches the Viewer in that Room, not the session's, and the Room id stays out of the command", async () => {
+  it('reaches the Viewer in that Room, and the Room id stays out of the command', async () => {
     const viewer = await joinedViewer('R00MARG001')
 
-    const reply = callTool('go_to_gene', { 'mcp-session-id': 'R00MARG002' }, { gene: 'MYC', room: 'R00MARG001' })
+    const reply = callTool('go_to_gene', undefined, { gene: 'MYC', room: 'R00MARG001' })
     const message = await nextCommand(viewer)
     expect(message.command).toEqual({ type: 'go_to_gene', gene: 'MYC' })
     viewer.send({ type: MessageType.ACK, id: message.id, ok: true, summary: SUMMARY })
@@ -255,7 +255,7 @@ describe('a command tool given a room', () => {
   it('a room that is not a Room id is an error, and no Room gets the command', async () => {
     const viewer = await joinedViewer('R00MARG003')
 
-    const result = await callTool('zoom_in', { 'mcp-session-id': 'R00MARG003' }, { room: 'the first one' })
+    const result = await callTool('zoom_in', undefined, { room: 'the first one' })
 
     expect(result.isError).toBe(true)
     expect(result.content).toEqual([
@@ -265,7 +265,7 @@ describe('a command tool given a room', () => {
       },
     ])
     // The next thing the Viewer hears is a later command, not that one.
-    const later = callTool('zoom_out', { 'mcp-session-id': 'R00MARG003' })
+    const later = callTool('zoom_out', undefined, { room: 'R00MARG003' })
     expect((await nextCommand(viewer)).command).toEqual({ type: 'zoom_out' })
     await later
   })
@@ -273,17 +273,7 @@ describe('a command tool given a room', () => {
   it('takes the Room id as a person might type it: lower case, with spaces around it', async () => {
     const viewer = await joinedViewer('R00MARG004')
 
-    const reply = callTool('zoom_in', { 'mcp-session-id': 'R00MARG005' }, { room: ' r00marg004 ' })
-    const { id } = await nextCommand(viewer)
-    viewer.send({ type: MessageType.ACK, id, ok: true, summary: SUMMARY })
-
-    expect((await reply).isError).toBeFalsy()
-  })
-
-  it('works in a session that has no Room of its own', async () => {
-    const viewer = await joinedViewer('R00MARG006')
-
-    const reply = callTool('zoom_in', undefined, { room: 'R00MARG006' })
+    const reply = callTool('zoom_in', undefined, { room: ' r00marg004 ' })
     const { id } = await nextCommand(viewer)
     viewer.send({ type: MessageType.ACK, id, ok: true, summary: SUMMARY })
 
@@ -291,7 +281,7 @@ describe('a command tool given a room', () => {
   })
 
   it('with no Viewer in that Room, the error names the Room and says to open igv-bot in it', async () => {
-    const result = await callTool('zoom_in', { 'mcp-session-id': 'R00MARG007' }, { room: 'R00MARG008' })
+    const result = await callTool('zoom_in', undefined, { room: 'R00MARG008' })
 
     expect(result.isError).toBe(true)
     expect(result.content).toEqual([
@@ -304,31 +294,26 @@ describe('a command tool given a room', () => {
 })
 
 describe('a command tool with no Viewer in the Room', () => {
-  it('replies at once with an error saying to pass the room of an open igv-bot, or to open one', async () => {
-    const result = await callTool('go_to_locus', { 'mcp-session-id': 'C0MMAND006' }, { locus: 'chr1' })
+  it('a Viewer in another Room does not count', async () => {
+    await joinedViewer('C0MMAND007')
+
+    const result = await callTool('zoom_in', undefined, { room: 'C0MMAND008' })
+
+    expect(result.content[0].text).toMatch(/^Error: no Viewer is in Room C0MMAND008\./)
+  })
+})
+
+describe('a command tool without room', () => {
+  it('replies with an error saying to pass room, or to call open_viewer first', async () => {
+    const result = await callTool('go_to_locus', undefined, { locus: 'chr1' })
 
     expect(result.isError).toBe(true)
     expect(result.content).toEqual([
       {
         type: 'text',
-        text: "Error: no Viewer is in this MCP session's Room. If igv-bot is already open, call again with room set to the Room id from the reply of open_viewer. Otherwise open igv-bot with open_viewer, then try again.",
+        text: 'Error: no Room was named. Pass room, the Room id from the reply of open_viewer. If igv-bot is not open yet, call open_viewer first.',
       },
     ])
-  })
-
-  it('a Viewer in another Room does not count', async () => {
-    await joinedViewer('C0MMAND007')
-
-    const result = await callTool('zoom_in', { 'mcp-session-id': 'C0MMAND008' })
-
-    expect(result.content[0].text).toMatch(/^Error: no Viewer is in this MCP session's Room/)
-  })
-
-  it('with no Room at all, the reply says to reconnect the Connector', async () => {
-    const result = await callTool('zoom_in')
-
-    expect(result.isError).toBe(true)
-    expect(result.content[0].text).toBe('Error: this MCP session has no Room. Reconnect the igv-bot Connector and try again.')
   })
 })
 
